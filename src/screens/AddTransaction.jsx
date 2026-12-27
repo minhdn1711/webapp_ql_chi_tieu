@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTransactions } from '../hooks/useTransactions';
 import { AlertCircle, Check, X } from 'lucide-react';
 import { formatInput, getRawAmount, getToday } from '../utils/format';
 import { useToast } from '../context/ToastContext';
-import { useCategories } from '../context/CategoryContext';
 import { LoadingState } from '../components/PageState';
 import './AddTransaction.css';
 
@@ -14,25 +13,16 @@ const AddTransaction = ({ isEdit = false }) => {
   const [searchParams] = useSearchParams();
   const { addTransaction, updateTransaction } = useTransactions();
   const { addToast } = useToast();
-  const { categories } = useCategories();
   
   const [type, setType] = useState(searchParams.get('type') === 'income' ? 'income' : 'expense');
   const [amount, setAmount] = useState('');
-  const [categoryId, setCategoryId] = useState('');
+  // Máy chủ vẫn cần mã danh mục: giao dịch cũ giữ mã cũ, giao dịch mới dùng 'other'
+  const [categoryId, setCategoryId] = useState('other');
   // Không còn hiện trên giao diện, chỉ giữ nguyên giá trị của giao dịch cũ khi lưu
   const [paidBy, setPaidBy] = useState('shared');
   const [date, setDate] = useState(getToday());
   const [title, setTitle] = useState('');
 
-  // Keyword to category mapping
-  const keywordMap = {
-    'ăn': '1', 'uống': '1', 'phở': '1', 'cơm': '1', 'cafe': '1', 'coffee': '1', 'bún': '1',
-    'nhà': '2', 'trọ': '2', 'điện': '3', 'nước': '3', 'internet': '3', 'wifi': '3', 'rác': '3',
-    'xăng': '4', 'grab': '4', 'be': '4', 'taxi': '4', 'xe': '4',
-    'vay': '5', 'mượn': '5', 'nợ': '5',
-    'áo': '6', 'quần': '6', 'giày': '6', 'shopee': '6', 'lazada': '6', 'tiki': '6'
-  };
-  
   // Split bill states
   const [isSplit, setIsSplit] = useState(false);
   const [splitPeople, setSplitPeople] = useState([]);
@@ -78,20 +68,6 @@ const AddTransaction = ({ isEdit = false }) => {
         });
     }
   }, [isEdit, id, navigate, addToast]);
-
-  // Handle category change with auto-detection for loans
-  const handleCategoryChange = (val) => {
-    if (val === null || val === undefined) return;
-    setCategoryId(val);
-    setError('');
-    const selectedCat = (categories || []).find(c => c.id && c.id.toString() === val.toString());
-    if (selectedCat && selectedCat.label === 'Cho vay') {
-      setIsSplit(true);
-      setIncludeMe(false);
-      setIncludeWife(false);
-      setIncludeHusband(false);
-    }
-  };
 
   const addPerson = () => {
     if (newPersonName.trim()) {
@@ -141,18 +117,7 @@ const AddTransaction = ({ isEdit = false }) => {
       }
     }
 
-    if (!categoryId) {
-      setError('Vui lòng chọn danh mục.');
-      return;
-    }
-
-    // Default title if not provided
-    let finalTitle = title.trim();
-    if (!finalTitle) {
-      const catIdStr = categoryId !== null && categoryId !== undefined ? categoryId.toString() : '';
-      const selectedCat = (categories || []).find(c => c.id && c.id.toString() === catIdStr);
-      finalTitle = selectedCat ? selectedCat.label : 'Giao dịch';
-    }
+    const finalTitle = title.trim() || (type === 'income' ? 'Khoản thu' : 'Khoản chi');
 
     const newTransaction = {
       date,
@@ -191,28 +156,14 @@ const AddTransaction = ({ isEdit = false }) => {
     handleSave();
   };
 
-  const handleTypeChange = (newType) => {
-    setType(newType);
-    setCategoryId(''); // Reset category when type changes
-  };
-
-  const handleTitleChange = (val) => {
-    setTitle(val);
-    // Đoán danh mục chi từ ghi chú khi chưa chọn
-    if (categoryId || type !== 'expense') return;
-    const word = val.toLowerCase().split(' ').find(w => keywordMap[w]);
-    const match = word && categories.find(c => String(c.id) === keywordMap[word] && c.type === type);
-    if (match) handleCategoryChange(String(match.id));
-  };
-
   if (isLoading) return <div className="screen"><LoadingState blocks={[52, 120, 260]} /></div>;
 
   return (
     <div className="screen no-nav">
       <form onSubmit={handleSubmit} className="tx-form">
         <div className="segmented" role="group" aria-label="Loại giao dịch">
-          <button type="button" aria-pressed={type === 'expense'} onClick={() => handleTypeChange('expense')}>Khoản chi</button>
-          <button type="button" aria-pressed={type === 'income'} onClick={() => handleTypeChange('income')}>Khoản thu</button>
+          <button type="button" aria-pressed={type === 'expense'} onClick={() => setType('expense')}>Khoản chi</button>
+          <button type="button" aria-pressed={type === 'income'} onClick={() => setType('income')}>Khoản thu</button>
         </div>
 
         <div className="amount-field">
@@ -229,29 +180,9 @@ const AddTransaction = ({ isEdit = false }) => {
           </div>
         </div>
 
-        <fieldset className="field">
-          <legend className="sr-only">Danh mục</legend>
-          <div className="category-head">
-            <span className="field-label" aria-hidden="true">Danh mục</span>
-            <Link to="/categories" className="text-link">Quản lý</Link>
-          </div>
-          <div className="category-choices">
-            {categories.filter(c => c.type === type).map(cat => {
-              const selected = String(cat.id) === String(categoryId);
-              return (
-                <button key={cat.id} type="button" className="category-choice" aria-pressed={selected} onClick={() => handleCategoryChange(String(cat.id))}>
-                  <span className="emoji-tile" style={{ '--tile': cat.color }} aria-hidden="true">{cat.icon || '📦'}</span>
-                  <span className="category-name">{cat.label}</span>
-                  {selected && <Check size={14} className="choice-check" />}
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
-
         <div className="field">
-          <label className="field-label" htmlFor="note">Ghi chú (không bắt buộc)</label>
-          <input id="note" type="text" className="input" placeholder="Ví dụ: ăn trưa, tiền điện" value={title} onChange={(e) => handleTitleChange(e.target.value)} />
+          <label className="field-label" htmlFor="note">Ghi chú</label>
+          <input id="note" type="text" className="input" placeholder={type === 'income' ? 'Ví dụ: lương, thưởng' : 'Ví dụ: ăn trưa, tiền điện'} value={title} onChange={(e) => setTitle(e.target.value)} />
         </div>
 
         <div className="field">

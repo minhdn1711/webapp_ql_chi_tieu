@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
 import { Camera, ChevronRight, Lock } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
 import { formatInput, getRawAmount } from '../utils/format';
@@ -116,7 +115,7 @@ const SettingsModal = ({ onClose, currentProfile, onProfileUpdate, onBalanceUpda
       <ConfirmModal
         isOpen
         title="Xóa toàn bộ dữ liệu?"
-        message="Mọi khoản thu chi, khoản nợ cần thu và quỹ tiết kiệm cũ sẽ bị xóa vĩnh viễn. Tiền ban đầu, danh mục và cài đặt được giữ lại."
+        message="Mọi khoản thu chi, khoản nợ cần thu và quỹ tiết kiệm cũ sẽ bị xóa vĩnh viễn. Tiền ban đầu và cài đặt được giữ lại."
         requireText="XOA"
         confirmText="Xóa dữ liệu"
         onConfirm={handleReset}
@@ -159,7 +158,6 @@ const SettingsModal = ({ onClose, currentProfile, onProfileUpdate, onBalanceUpda
               <button key={url} type="button" aria-pressed={avatar === url} aria-label={`Ảnh mẫu ${i + 1}`} onClick={() => setAvatar(url)}><img src={url} alt="" /></button>
             ))}
           </div>
-          <Link to="/categories" className="settings-row" onClick={onClose}>Quản lý danh mục <ChevronRight size={18} /></Link>
         </section>
 
         <section className="settings-section">

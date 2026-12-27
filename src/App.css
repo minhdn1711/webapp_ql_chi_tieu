@@ -17,6 +17,14 @@
 .screen { padding: 4px 20px calc(var(--nav-height) + var(--safe-bottom) + 28px); }
 .screen.no-nav { padding-bottom: 0; }
 
+.page-tabs { display: flex; gap: 24px; margin: 0 20px 16px; border-bottom: 1px solid var(--border-color); }
+.page-tabs a {
+  display: flex; align-items: center; min-height: 44px; margin-bottom: -1px;
+  border-bottom: 2px solid transparent; color: var(--text-muted); font-weight: 600; text-decoration: none;
+}
+.page-tabs a:hover { color: var(--primary-green); }
+.page-tabs a.active { border-color: var(--primary-green); color: var(--primary-green); }
+
 .app-nav {
   position: fixed; inset: auto 0 0; z-index: 100;
   display: flex; align-items: center;
@@ -41,6 +49,7 @@
 
 @media (min-width: 640px) and (max-width: 959px) {
   .app-header, .screen { max-width: 640px; margin: 0 auto; }
+  .page-tabs { max-width: 600px; margin: 0 auto 16px; }
 }
 
 @media (min-width: 960px) {
@@ -49,6 +58,8 @@
   .app-header h1 { font-size: 24px; }
   .app-header .avatar-btn { display: none; }
   .screen, .screen.no-nav { max-width: 1120px; margin: 0 auto; padding: 0 32px 48px; }
+
+  .page-tabs { max-width: 1056px; margin: 0 max(32px, calc((100% - 1056px) / 2)) 20px; }
 
   .app-nav, .app-nav.is-hidden {
     inset: 0 auto 0 0; width: var(--sidebar-width); height: auto;

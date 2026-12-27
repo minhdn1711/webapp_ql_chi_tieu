@@ -20,14 +20,6 @@
 .quick-add { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .quick-add .btn { padding-inline: 8px; }
 
-.spend-list { list-style: none; display: flex; flex-direction: column; gap: 16px; }
-.spend-list li { display: flex; align-items: center; gap: 12px; }
-.spend-body { flex: 1; min-width: 0; }
-.spend-line { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; font-size: 14px; }
-.spend-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.spend-line > .money { font-weight: 600; }
-.spend-line > .spend-percent { width: 42px; text-align: right; font-weight: 400; color: var(--text-muted); }
-
 .debt-link { display: flex; align-items: center; justify-content: space-between; text-decoration: none; }
 .debt-link:hover { border-color: var(--primary-green); }
 .debt-link-label, .debt-link-amount { display: block; }
@@ -35,7 +27,7 @@
 .debt-link-amount { font-size: 20px; font-weight: 700; color: var(--primary-green); }
 
 @media (min-width: 960px) {
-  .dashboard { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); align-items: start; gap: 20px; }
+  .dashboard { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 20px; }
   .dash-main, .dash-side { gap: 20px; }
   .dashboard .card { padding: 24px; }
 }

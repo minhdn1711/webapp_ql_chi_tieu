@@ -2,9 +2,7 @@ import { useState, useMemo } from 'react';
 import { ReceiptText, Search, SearchX, SlidersHorizontal, Trash2, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { formatCurrency, formatDayHeading, getCurrentMonth } from '../utils/format';
-import { buildCategoryMap, findCategory } from '../utils/categories';
 import { useTransactions } from '../hooks/useTransactions';
-import { useCategories } from '../context/CategoryContext';
 import { useToast } from '../context/ToastContext';
 import ConfirmModal from '../components/ConfirmModal';
 import TransactionRow from '../components/TransactionRow';
@@ -21,19 +19,15 @@ const signed = (amount) => `${amount > 0 ? '+' : ''}${formatCurrency(amount)} đ
 
 const Transactions = () => {
   const { transactions, loading, error, reload, deleteTransaction } = useTransactions();
-  const { categories } = useCategories();
   const { addToast } = useToast();
 
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonth());
-  const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedType, setSelectedType] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [showFilters, setShowFilters] = useState(false);
   const [deleteId, setDeleteId] = useState(null);
-
-  const categoriesMap = useMemo(() => buildCategoryMap(categories), [categories]);
 
   const monthOptions = useMemo(() => {
     const months = new Set([getCurrentMonth()]);
@@ -48,12 +42,11 @@ const Transactions = () => {
     if (!startDate && !endDate && selectedMonth !== 'all' && !t.date.startsWith(selectedMonth)) return false;
     if (startDate && t.date < startDate) return false;
     if (endDate && t.date > endDate) return false;
-    if (selectedCategory !== 'all' && String(t.categoryId) !== selectedCategory) return false;
     if (selectedType !== 'all' && t.type !== selectedType) return false;
     if (searchQuery && !t.title.toLowerCase().includes(searchQuery.toLowerCase())) return false;
     return true;
   }).sort((a, b) => b.date.localeCompare(a.date)),
-  [selectedMonth, selectedCategory, selectedType, searchQuery, startDate, endDate, transactions]);
+  [selectedMonth, selectedType, searchQuery, startDate, endDate, transactions]);
 
   const days = useMemo(() => {
     const groups = new Map();
@@ -66,11 +59,10 @@ const Transactions = () => {
 
   const totalIncome = sumType(filtered, 'income');
   const totalExpense = sumType(filtered, 'expense');
-  const activeFilters = [selectedCategory !== 'all', Boolean(startDate), Boolean(endDate)].filter(Boolean).length;
+  const activeFilters = [Boolean(startDate), Boolean(endDate)].filter(Boolean).length;
   const isNarrowed = activeFilters > 0 || selectedType !== 'all' || searchQuery !== '';
 
   const clearFilters = () => {
-    setSelectedCategory('all');
     setSelectedType('all');
     setSearchQuery('');
     setStartDate('');
@@ -137,15 +129,6 @@ const Transactions = () => {
       {showFilters && (
         <div className="card filter-panel" id="tx-filters">
           <div>
-            <label className="field-label" htmlFor="filter-category">Danh mục</label>
-            <select id="filter-category" className="input" value={selectedCategory} onChange={(e) => setSelectedCategory(e.target.value)}>
-              <option value="all">Tất cả danh mục</option>
-              {categories.map(cat => (
-                <option key={cat.id} value={cat.id}>{cat.label} ({cat.type === 'income' ? 'thu' : 'chi'})</option>
-              ))}
-            </select>
-          </div>
-          <div>
             <label className="field-label" htmlFor="filter-start">Từ ngày</label>
             <input id="filter-start" type="date" className="input" value={startDate} max={endDate || undefined} onChange={(e) => setStartDate(e.target.value)} />
           </div>
@@ -180,7 +163,7 @@ const Transactions = () => {
           <ul className="card tx-list">
             {items.map(t => (
               <TransactionRow
-                key={t.id} transaction={t} category={findCategory(categoriesMap, t.categoryId)}
+                key={t.id} transaction={t}
                 meta={t.splits?.length > 0 ? 'Có người nợ' : null}
                 action={(
                   <button type="button" className="icon-btn danger" onClick={() => setDeleteId(t.id)} aria-label={`Xóa giao dịch ${t.title}`} title="Xóa">

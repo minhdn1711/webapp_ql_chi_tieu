@@ -1,15 +1,13 @@
 import { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Home, List, Plus, Tags, Wallet } from 'lucide-react';
+import { BrowserRouter as Router, Routes, Route, Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Home, List, Plus } from 'lucide-react';
 import Dashboard from './screens/Dashboard';
 import AddTransaction from './screens/AddTransaction';
 import Transactions from './screens/Transactions';
 import Debts from './screens/Debts';
-import CategoryManagement from './screens/CategoryManagement';
 import LockScreen from './screens/LockScreen';
 import SettingsModal from './components/SettingsModal';
 import { ToastProvider } from './context/ToastContext';
-import { CategoryProvider } from './context/CategoryContext';
 import './App.css';
 
 const DEFAULT_AVATAR = 'https://api.dicebear.com/7.x/adventurer/svg?seed=Felix';
@@ -35,12 +33,10 @@ const AppNav = ({ profile, onOpenSettings }) => {
     <nav className={`app-nav ${isForm ? 'is-hidden' : ''}`} aria-label="Điều hướng chính">
       <span className="nav-brand">Chi tiêu gia đình</span>
       <NavLink to="/" className={navClass} end><Home size={22} /><span>Tổng quan</span></NavLink>
-      <NavLink to="/transactions" className={navClass}><List size={22} /><span>Giao dịch</span></NavLink>
       <Link to="/add" className="nav-add" aria-label="Thêm giao dịch">
         <Plus size={26} /><span className="nav-add-label">Thêm giao dịch</span>
       </Link>
-      <NavLink to="/debts" className={navClass}><Wallet size={22} /><span>Nợ cần thu</span></NavLink>
-      <NavLink to="/categories" className={navClass}><Tags size={22} /><span>Danh mục</span></NavLink>
+      <NavLink to="/transactions" className={navClass}><List size={22} /><span>Giao dịch</span></NavLink>
       <button type="button" className="sidebar-profile" onClick={onOpenSettings}>
         <Avatar src={profile.avatar} />
         <span><strong>{profile.username}</strong><small>Cài đặt</small></span>
@@ -49,19 +45,28 @@ const AppNav = ({ profile, onOpenSettings }) => {
   );
 };
 
+const TransactionTabs = () => (
+  <>
+    <nav className="page-tabs" aria-label="Giao dịch và nợ">
+      <NavLink to="/transactions" end>Thu chi</NavLink>
+      <NavLink to="/transactions/debts">Nợ cần thu</NavLink>
+    </nav>
+    <Outlet />
+  </>
+);
+
 const TITLES = {
   '/': 'Tổng quan',
   '/add': 'Thêm giao dịch',
   '/transactions': 'Giao dịch',
-  '/debts': 'Nợ cần thu',
-  '/categories': 'Danh mục'
+  '/transactions/debts': 'Giao dịch'
 };
 
 const Header = ({ profile, onOpenSettings }) => {
   const { pathname, key } = useLocation();
   const navigate = useNavigate();
   const isEdit = pathname.startsWith('/edit/');
-  const canGoBack = isEdit || pathname === '/add' || pathname === '/categories';
+  const canGoBack = isEdit || pathname === '/add';
 
   const goBack = () => {
     // key 'default' nghĩa là trang được mở trực tiếp, chưa có trang trước đó
@@ -115,35 +120,35 @@ function App() {
   const openSettings = () => setIsSettingsOpen(true);
 
   return (
-    <CategoryProvider>
-      <ToastProvider>
-        <Router>
-          <AppNav profile={profile} onOpenSettings={openSettings} />
-          <main className="app-main">
-            <Header profile={profile} onOpenSettings={openSettings} />
-            <Routes>
-              <Route path="/" element={<Dashboard key={settingsVersion} onEditInitialBalance={openSettings} />} />
-              <Route path="/add" element={<AddTransaction key="add" />} />
-              <Route path="/edit/:id" element={<AddTransaction key="edit" isEdit={true} />} />
-              <Route path="/transactions" element={<Transactions />} />
-              <Route path="/debts" element={<Debts />} />
-              <Route path="/categories" element={<CategoryManagement />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </main>
+    <ToastProvider>
+      <Router>
+        <AppNav profile={profile} onOpenSettings={openSettings} />
+        <main className="app-main">
+          <Header profile={profile} onOpenSettings={openSettings} />
+          <Routes>
+            <Route path="/" element={<Dashboard key={settingsVersion} onEditInitialBalance={openSettings} />} />
+            <Route path="/add" element={<AddTransaction key="add" />} />
+            <Route path="/edit/:id" element={<AddTransaction key="edit" isEdit={true} />} />
+            <Route path="/transactions" element={<TransactionTabs />}>
+              <Route index element={<Transactions />} />
+              <Route path="debts" element={<Debts />} />
+            </Route>
+            <Route path="/debts" element={<Navigate to="/transactions/debts" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </main>
 
-          {isSettingsOpen && (
-            <SettingsModal
-              onClose={() => setIsSettingsOpen(false)}
-              currentProfile={profile}
-              onProfileUpdate={setProfile}
-              onBalanceUpdate={() => setSettingsVersion(v => v + 1)}
-              onLockApp={handleLockApp}
-            />
-          )}
-        </Router>
-      </ToastProvider>
-    </CategoryProvider>
+        {isSettingsOpen && (
+          <SettingsModal
+            onClose={() => setIsSettingsOpen(false)}
+            currentProfile={profile}
+            onProfileUpdate={setProfile}
+            onBalanceUpdate={() => setSettingsVersion(v => v + 1)}
+            onLockApp={handleLockApp}
+          />
+        )}
+      </Router>
+    </ToastProvider>
   );
 }
 

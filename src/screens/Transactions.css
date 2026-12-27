@@ -7,7 +7,6 @@
 .filter-btn.has-filters { border-color: var(--primary-green); color: var(--primary-green); background: var(--primary-soft); }
 .filter-panel { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 12px; }
 .filter-panel > div { min-width: 0; }
-.filter-panel > div:first-child { grid-column: 1 / -1; }
 
 .tx-summary { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .tx-summary dt { font-size: 13px; color: var(--text-muted); }
@@ -20,7 +19,5 @@
 @media (min-width: 960px) {
   .tx-toolbar { grid-template-columns: 1fr 200px auto; }
   .search-box { grid-column: auto; }
-  .filter-panel { grid-template-columns: repeat(3, 1fr); }
-  .filter-panel > div:first-child { grid-column: auto; }
   .transactions .segmented { max-width: 420px; }
 }
