@@ -20,13 +20,13 @@ const sendJson = async (url, method, body) => {
   if (!res.ok || !data.success) throw new Error(data.error || 'Lưu không thành công');
 };
 
-const SettingsModal = ({ onClose, currentProfile, onProfileUpdate, onAssetsUpdate, onLockApp }) => {
+const SettingsModal = ({ onClose, currentProfile, onProfileUpdate, onBalanceUpdate, onLockApp }) => {
   const { addToast } = useToast();
   const [username, setUsername] = useState(currentProfile.username || 'Gia Đình Nhỏ');
   const [avatar, setAvatar] = useState(currentProfile.avatar || PRESET_AVATARS[0]);
-  // null cho đến khi tải xong, để không ghi đè tài sản bằng giá trị trống
-  const [assets, setAssets] = useState(null);
-  const [assetsChanged, setAssetsChanged] = useState(false);
+  // null cho đến khi tải xong, để không ghi đè tiền ban đầu bằng giá trị trống
+  const [initialBalance, setInitialBalance] = useState(null);
+  const [balanceChanged, setBalanceChanged] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -42,20 +42,12 @@ const SettingsModal = ({ onClose, currentProfile, onProfileUpdate, onAssetsUpdat
         if (!res.ok) throw new Error(res.status);
         return res.json();
       })
-      .then(data => setAssets({
-        initial_balance: formatInput(data.initial_balance),
-        gold_amount: data.gold_amount || ''
-      }))
+      .then(data => setInitialBalance(formatInput(data.initial_balance)))
       .catch(err => {
-        console.error('Lỗi tải tài sản:', err);
-        setError('Không tải được phần tài sản. Đóng rồi mở lại cài đặt để thử lại.');
+        console.error('Lỗi tải tiền ban đầu:', err);
+        setError('Không tải được tiền ban đầu. Đóng rồi mở lại cài đặt để thử lại.');
       });
   }, []);
-
-  const updateAssets = (changes) => {
-    setAssets({ ...assets, ...changes });
-    setAssetsChanged(true);
-  };
 
   const handleFileUpload = (e) => {
     const file = e.target.files[0];
@@ -94,12 +86,9 @@ const SettingsModal = ({ onClose, currentProfile, onProfileUpdate, onAssetsUpdat
       }
       await sendJson('/api/settings/profile', 'PUT', { username, avatar });
       onProfileUpdate({ username, avatar });
-      if (assets && assetsChanged) {
-        await sendJson('/api/settings', 'POST', {
-          initial_balance: getRawAmount(assets.initial_balance).toString(),
-          gold_amount: assets.gold_amount
-        });
-        onAssetsUpdate();
+      if (balanceChanged) {
+        await sendJson('/api/settings', 'POST', { initial_balance: getRawAmount(initialBalance).toString() });
+        onBalanceUpdate();
       }
       addToast('Đã lưu cài đặt', 'success');
       onClose();
@@ -127,7 +116,7 @@ const SettingsModal = ({ onClose, currentProfile, onProfileUpdate, onAssetsUpdat
       <ConfirmModal
         isOpen
         title="Xóa toàn bộ dữ liệu?"
-        message="Mọi giao dịch, khoản nợ và quỹ tiết kiệm sẽ bị xóa vĩnh viễn. Danh mục và cài đặt được giữ lại."
+        message="Mọi khoản thu chi, cùng khoản nợ và quỹ tiết kiệm cũ, sẽ bị xóa vĩnh viễn. Tiền ban đầu, danh mục và cài đặt được giữ lại."
         requireText="XOA"
         confirmText="Xóa dữ liệu"
         onConfirm={handleReset}
@@ -139,6 +128,19 @@ const SettingsModal = ({ onClose, currentProfile, onProfileUpdate, onAssetsUpdat
   return (
     <Modal title="Cài đặt" onClose={onClose}>
       <form onSubmit={handleSave}>
+        <section className="settings-section">
+          <label className="field-label" htmlFor="initial-balance">Tiền ban đầu (đ)</label>
+          <input
+            id="initial-balance" type="text" inputMode="numeric" className="input" placeholder="0"
+            disabled={initialBalance === null} value={initialBalance ?? ''}
+            onChange={(e) => {
+              setInitialBalance(formatInput(e.target.value));
+              setBalanceChanged(true);
+            }}
+          />
+          <p className="field-hint">Số tiền có sẵn trước khi bắt đầu ghi chép, dùng để tính số dư.</p>
+        </section>
+
         <section className="settings-section">
           <h3>Hồ sơ</h3>
           <div className="settings-profile">
@@ -158,19 +160,6 @@ const SettingsModal = ({ onClose, currentProfile, onProfileUpdate, onAssetsUpdat
             ))}
           </div>
           <Link to="/categories" className="settings-row" onClick={onClose}>Quản lý danh mục <ChevronRight size={18} /></Link>
-        </section>
-
-        <section className="settings-section">
-          <h3>Tài sản</h3>
-          <div className="field">
-            <label className="field-label" htmlFor="initial-balance">Tiền ban đầu (đ)</label>
-            <input id="initial-balance" type="text" inputMode="numeric" className="input" disabled={!assets} value={assets?.initial_balance ?? ''} onChange={e => updateAssets({ initial_balance: formatInput(e.target.value) })} />
-            <p className="field-hint">Số tiền có sẵn trước khi bắt đầu ghi chép, dùng để tính số dư.</p>
-          </div>
-          <div className="field">
-            <label className="field-label" htmlFor="gold">Vàng đang có</label>
-            <input id="gold" type="text" className="input" placeholder="Ví dụ: 5 chỉ" disabled={!assets} value={assets?.gold_amount ?? ''} onChange={e => updateAssets({ gold_amount: e.target.value })} />
-          </div>
         </section>
 
         <section className="settings-section">

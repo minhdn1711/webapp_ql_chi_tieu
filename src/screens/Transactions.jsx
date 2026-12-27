@@ -181,7 +181,6 @@ const Transactions = () => {
             {items.map(t => (
               <TransactionRow
                 key={t.id} transaction={t} category={findCategory(categoriesMap, t.categoryId)}
-                meta={t.splits?.length > 0 ? 'Chia tiền' : null}
                 action={(
                   <button type="button" className="icon-btn danger" onClick={() => setDeleteId(t.id)} aria-label={`Xóa giao dịch ${t.title}`} title="Xóa">
                     <Trash2 size={18} />
@@ -196,7 +195,7 @@ const Transactions = () => {
       <ConfirmModal
         isOpen={deleteId !== null}
         title="Xóa giao dịch?"
-        message="Giao dịch sẽ bị xóa vĩnh viễn, kể cả phần chia tiền đi kèm."
+        message="Giao dịch sẽ bị xóa vĩnh viễn và số dư được tính lại."
         confirmText="Xóa giao dịch"
         onConfirm={handleDelete}
         onCancel={() => setDeleteId(null)}

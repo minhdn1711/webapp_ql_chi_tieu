@@ -1,11 +1,9 @@
 import { useState, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Home, List, PiggyBank, Plus, Tags, Wallet } from 'lucide-react';
+import { BrowserRouter as Router, Routes, Route, Link, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Home, List, Plus, Tags } from 'lucide-react';
 import Dashboard from './screens/Dashboard';
 import AddTransaction from './screens/AddTransaction';
 import Transactions from './screens/Transactions';
-import SavingGoals from './screens/SavingGoals';
-import Debts from './screens/Debts';
 import CategoryManagement from './screens/CategoryManagement';
 import LockScreen from './screens/LockScreen';
 import SettingsModal from './components/SettingsModal';
@@ -37,12 +35,10 @@ const AppNav = ({ profile, onOpenSettings }) => {
     <nav className={`app-nav ${isForm ? 'is-hidden' : ''}`} aria-label="Điều hướng chính">
       <span className="nav-brand">Chi tiêu gia đình</span>
       <NavLink to="/" className={navClass} end><Home size={22} /><span>Tổng quan</span></NavLink>
-      <NavLink to="/transactions" className={navClass}><List size={22} /><span>Giao dịch</span></NavLink>
       <Link to="/add" className="nav-add" aria-label="Thêm giao dịch">
         <Plus size={26} /><span className="nav-add-label">Thêm giao dịch</span>
       </Link>
-      <NavLink to="/goals" className={navClass}><PiggyBank size={22} /><span>Tiết kiệm</span></NavLink>
-      <NavLink to="/debts" className={navClass}><Wallet size={22} /><span>Nợ cần thu</span></NavLink>
+      <NavLink to="/transactions" className={navClass}><List size={22} /><span>Giao dịch</span></NavLink>
       <NavLink to="/categories" className={wideNavClass}><Tags size={22} /><span>Danh mục</span></NavLink>
       <button type="button" className="sidebar-profile" onClick={onOpenSettings}>
         <Avatar src={profile.avatar} />
@@ -56,8 +52,6 @@ const TITLES = {
   '/': 'Tổng quan',
   '/add': 'Thêm giao dịch',
   '/transactions': 'Giao dịch',
-  '/goals': 'Tiết kiệm',
-  '/debts': 'Nợ cần thu',
   '/categories': 'Danh mục'
 };
 
@@ -90,7 +84,7 @@ function App() {
   const [isUnlocked, setIsUnlocked] = useState(() => sessionStorage.getItem('isUnlocked') === 'true');
   const [profile, setProfile] = useState({ username: 'Gia Đình Nhỏ', avatar: DEFAULT_AVATAR });
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  // Tăng lên khi lưu tài sản để Tổng quan tải lại số dư
+  // Tăng lên khi lưu tiền ban đầu để Tổng quan tải lại số dư
   const [settingsVersion, setSettingsVersion] = useState(0);
 
   useEffect(() => {
@@ -126,13 +120,12 @@ function App() {
           <main className="app-main">
             <Header profile={profile} onOpenSettings={openSettings} />
             <Routes>
-              <Route path="/" element={<Dashboard key={settingsVersion} />} />
+              <Route path="/" element={<Dashboard key={settingsVersion} onEditInitialBalance={openSettings} />} />
               <Route path="/add" element={<AddTransaction key="add" />} />
               <Route path="/edit/:id" element={<AddTransaction key="edit" isEdit={true} />} />
               <Route path="/transactions" element={<Transactions />} />
-              <Route path="/goals" element={<SavingGoals />} />
-              <Route path="/debts" element={<Debts />} />
               <Route path="/categories" element={<CategoryManagement />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>
 
@@ -141,7 +134,7 @@ function App() {
               onClose={() => setIsSettingsOpen(false)}
               currentProfile={profile}
               onProfileUpdate={setProfile}
-              onAssetsUpdate={() => setSettingsVersion(v => v + 1)}
+              onBalanceUpdate={() => setSettingsVersion(v => v + 1)}
               onLockApp={handleLockApp}
             />
           )}
