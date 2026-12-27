@@ -1,21 +1,25 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useCategories } from '../context/CategoryContext';
 import { useToast } from '../context/ToastContext';
-import { Plus, Trash2, Edit2, X, Check } from 'lucide-react';
+import { Plus, Trash2, Pencil } from 'lucide-react';
 import ConfirmModal from '../components/ConfirmModal';
+import Modal from '../components/Modal';
+import { IconPicker, ColorPicker } from '../components/Pickers';
+import { LoadingState } from '../components/PageState';
 import './CategoryManagement.css';
 
+const EMPTY_FORM = { label: '', color: '#10B981', type: 'expense', icon: '📦' };
+
 const CategoryManagement = () => {
-  const { categories, addCategory, updateCategory, deleteCategory } = useCategories();
+  const { categories, loading, addCategory, updateCategory, deleteCategory } = useCategories();
   const { addToast } = useToast();
   
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [showIconPicker, setShowIconPicker] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState({ isOpen: false, id: null });
   
   // Form states
-  const [formData, setFormData] = useState({ label: '', color: '#10B981', type: 'expense', icon: '📦' });
+  const [formData, setFormData] = useState(EMPTY_FORM);
 
   const iconPresets = [
     '🍔', '🍕', '🍜', '☕', '🥦', '🍦', // Ăn uống
@@ -45,13 +49,12 @@ const CategoryManagement = () => {
       if (res.ok) {
         setShowAddModal(false);
         setEditingId(null);
-        setShowIconPicker(false);
-        setFormData({ label: '', color: '#10B981', type: 'expense', icon: '📦' });
+        setFormData(EMPTY_FORM);
       } else {
         const data = await res.json();
         addToast(data.error || 'Lỗi khi lưu danh mục', 'error');
       }
-    } catch (err) {
+    } catch {
       addToast('Lỗi kết nối', 'error');
     }
   };
@@ -68,161 +71,76 @@ const CategoryManagement = () => {
 
   const confirmDeleteAction = async () => {
     const id = confirmDelete.id;
-    const res = await deleteCategory(id);
-    if (res.ok) {
-      addToast('Đã xóa danh mục', 'info');
-    } else {
-      const data = await res.json();
-      addToast(data.error || 'Không thể xóa', 'error');
+    try {
+      const res = await deleteCategory(id);
+      if (res.ok) {
+        addToast('Đã xóa danh mục', 'info');
+      } else {
+        const data = await res.json();
+        addToast(data.error || 'Không thể xóa', 'error');
+      }
+    } catch {
+      addToast('Lỗi kết nối', 'error');
     }
     setConfirmDelete({ isOpen: false, id: null });
   };
 
+  const handleAdd = (type) => {
+    setEditingId(null);
+    setFormData({ ...EMPTY_FORM, type });
+    setShowAddModal(true);
+  };
+
+  if (loading) return <div className="screen"><LoadingState blocks={[240, 160]} /></div>;
+
   return (
-    <div className="screen-container">
-      <div className="flex-between mb-6 mt-4">
-        <h2>Quản lý danh mục</h2>
-        <button className="add-goal-btn" onClick={() => {
-          setEditingId(null);
-          setFormData({ label: '', color: '#10B981', type: 'expense' });
-          setShowAddModal(true);
-        }}>
-          <Plus size={16} />
-          Thêm mới
-        </button>
-      </div>
-
-      <div className="category-sections">
-        <div className="category-section mb-8">
-          <h3 className="section-title mb-4">Danh mục Chi tiêu (-)</h3>
-          <div className="category-grid">
-            {categories.filter(c => c.type === 'expense').map(cat => (
-              <div key={cat.id} className="category-item-card card">
-                <div className="cat-icon-display" style={{backgroundColor: cat.color + '20', color: cat.color}}>
-                  {cat.icon || '📦'}
-                </div>
-                <span className="cat-label">{cat.label}</span>
-                <div className="cat-actions">
-                  <Edit2 size={16} onClick={() => handleEdit(cat)} />
-                  <Trash2 size={16} onClick={() => handleDelete(cat.id)} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="category-section">
-          <h3 className="section-title mb-4">Danh mục Thu nhập (+)</h3>
-          <div className="category-grid">
-            {categories.filter(c => c.type === 'income').map(cat => (
-              <div key={cat.id} className="category-item-card card">
-                <div className="cat-icon-display" style={{backgroundColor: cat.color + '20', color: cat.color}}>
-                  {cat.icon || '📦'}
-                </div>
-                <span className="cat-label">{cat.label}</span>
-                <div className="cat-actions">
-                  <Edit2 size={16} onClick={() => handleEdit(cat)} />
-                  <Trash2 size={16} onClick={() => handleDelete(cat.id)} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+    <div className="screen category-sections">
+      {[['expense', 'Danh mục chi'], ['income', 'Danh mục thu']].map(([type, heading]) => {
+        const items = categories.filter(c => c.type === type);
+        return (
+          <section key={type} className="card">
+            <div className="card-head">
+              <h2>{heading}</h2>
+              <button type="button" className="btn btn-secondary" onClick={() => handleAdd(type)} aria-label={`Thêm ${heading.toLowerCase()}`}><Plus size={18} /> Thêm</button>
+            </div>
+            {items.length === 0 && <p className="text-muted">Chưa có danh mục nào.</p>}
+            <ul className="category-list">
+              {items.map(cat => (
+                <li key={cat.id}>
+                  <span className="emoji-tile" style={{ '--tile': cat.color }} aria-hidden="true">{cat.icon || '📦'}</span>
+                  <span className="category-label">{cat.label}</span>
+                  <button type="button" className="icon-btn" onClick={() => handleEdit(cat)} aria-label={`Sửa danh mục ${cat.label}`} title="Sửa"><Pencil size={18} /></button>
+                  <button type="button" className="icon-btn danger" onClick={() => handleDelete(cat.id)} aria-label={`Xóa danh mục ${cat.label}`} title="Xóa"><Trash2 size={18} /></button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
 
       {showAddModal && (
-        <div className="modal-overlay">
-          <div className="modal-content">
-            <div className="modal-header">
-              <h3>{editingId ? 'Sửa danh mục' : 'Thêm danh mục mới'}</h3>
-              <X onClick={() => setShowAddModal(false)} cursor="pointer" />
+        <Modal title={editingId ? 'Sửa danh mục' : 'Thêm danh mục'} onClose={() => setShowAddModal(false)}>
+          <form onSubmit={handleSubmit}>
+            <div className="segmented field" role="group" aria-label="Loại danh mục">
+              <button type="button" aria-pressed={formData.type === 'expense'} onClick={() => setFormData({ ...formData, type: 'expense' })}>Chi</button>
+              <button type="button" aria-pressed={formData.type === 'income'} onClick={() => setFormData({ ...formData, type: 'income' })}>Thu</button>
             </div>
-            <form onSubmit={handleSubmit}>
-              <div className="form-group">
-                <label>Tên danh mục</label>
-                <input 
-                  type="text" 
-                  value={formData.label}
-                  onChange={e => setFormData({...formData, label: e.target.value})}
-                  placeholder="Ví dụ: Nuôi mèo, Sửa xe..."
-                  required
-                />
-              </div>
-
-              <div className="form-row">
-                <div className="form-group flex-1">
-                  <label>Loại</label>
-                  <div className="type-toggle mini">
-                    <button 
-                      type="button"
-                      className={`toggle-btn ${formData.type === 'expense' ? 'active expense' : ''}`}
-                      onClick={() => setFormData({...formData, type: 'expense'})}
-                    >Chi tiêu</button>
-                    <button 
-                      type="button"
-                      className={`toggle-btn ${formData.type === 'income' ? 'active income' : ''}`}
-                      onClick={() => setFormData({...formData, type: 'income'})}
-                    >Thu nhập</button>
-                  </div>
-                </div>
-
-                <div className="form-group" style={{position: 'relative'}}>
-                  <label>Biểu tượng</label>
-                  <div className={`icon-selector-trigger ${showIconPicker ? 'active' : ''}`} onClick={() => setShowIconPicker(!showIconPicker)}>
-                    {formData.icon}
-                  </div>
-                  {showIconPicker && (
-                    <div className="icon-presets-dropdown card animate-fadeIn">
-                      {iconPresets.map(icon => (
-                        <div 
-                          key={icon} 
-                          className={`icon-option ${formData.icon === icon ? 'active' : ''}`}
-                          onClick={() => {
-                            setFormData({...formData, icon});
-                            setShowIconPicker(false);
-                          }}
-                        >
-                          {icon}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="form-group">
-                <label>Màu sắc hiển thị</label>
-                <div className="color-presets">
-                  {['#10B981', '#EF4444', '#3B82F6', '#F59E0B', '#8B5CF6', '#EC4899', '#6B7280', '#06B6D4'].map(color => (
-                    <div 
-                      key={color} 
-                      className={`color-preset ${formData.color === color ? 'active' : ''}`}
-                      style={{backgroundColor: color}}
-                      onClick={() => setFormData({...formData, color})}
-                    >
-                      {formData.color === color && <Check size={14} color="white" />}
-                    </div>
-                  ))}
-                  <input 
-                    type="color" 
-                    value={formData.color}
-                    onChange={e => setFormData({...formData, color: e.target.value})}
-                    className="custom-color-picker"
-                  />
-                </div>
-              </div>
-              <button type="submit" className="primary-btn mt-4">
-                {editingId ? 'Cập nhật' : 'Tạo ngay'}
-              </button>
-            </form>
-          </div>
-        </div>
+            <div className="field">
+              <label className="field-label" htmlFor="category-label">Tên danh mục</label>
+              <input id="category-label" type="text" className="input" value={formData.label} onChange={e => setFormData({ ...formData, label: e.target.value })} placeholder="Ví dụ: Nuôi mèo" required autoFocus />
+            </div>
+            <IconPicker icons={iconPresets} value={formData.icon} onChange={icon => setFormData({ ...formData, icon })} />
+            <ColorPicker value={formData.color} onChange={color => setFormData({ ...formData, color })} />
+            <button type="submit" className="btn btn-primary btn-lg btn-block">{editingId ? 'Lưu thay đổi' : 'Thêm danh mục'}</button>
+          </form>
+        </Modal>
       )}
 
-      <ConfirmModal 
+      <ConfirmModal
         isOpen={confirmDelete.isOpen}
-        title="Xóa danh mục"
-        message="Bạn có chắc chắn muốn xóa danh mục này? Hành động này có thể ảnh hưởng đến cách hiển thị giao dịch cũ."
+        title="Xóa danh mục?"
+        message="Chỉ xóa được danh mục chưa có giao dịch nào."
+        confirmText="Xóa danh mục"
         onConfirm={confirmDeleteAction}
         onCancel={() => setConfirmDelete({ isOpen: false, id: null })}
       />

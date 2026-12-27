@@ -4,17 +4,12 @@
   left: 0;
   right: 0;
   bottom: 0;
-  background: linear-gradient(135deg, rgba(48, 107, 88, 0.95) 0%, rgba(24, 53, 44, 0.98) 100%);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: var(--primary-strong);
   display: flex;
   justify-content: center;
   align-items: center;
   z-index: 9999;
-  max-width: 480px;
-  margin: 0 auto;
-  min-height: 100vh;
-  box-shadow: 0 0 40px rgba(0, 0, 0, 0.35);
+  overflow-y: auto;
   animation: fadeInLock 0.4s ease-out;
 }
 
@@ -42,9 +37,9 @@
 
 .lock-avatar-wrapper {
   position: relative;
-  width: 100px;
-  height: 100px;
-  margin-bottom: 16px;
+  width: 80px;
+  height: 80px;
+  margin-bottom: 12px;
   border-radius: 50%;
   padding: 4px;
   background: rgba(255, 255, 255, 0.15);
@@ -63,7 +58,7 @@
   position: absolute;
   bottom: 0;
   right: 0;
-  background-color: var(--accent-pink);
+  background-color: var(--primary-green);
   width: 28px;
   height: 28px;
   border-radius: 50%;
@@ -79,12 +74,11 @@
   font-size: 22px;
   font-weight: 700;
   margin: 0 0 6px 0;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
 
 .lock-subtitle {
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 13px;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 14px;
   margin: 0;
   font-weight: 400;
 }
@@ -139,8 +133,8 @@
 }
 
 .lock-error-message {
-  color: #F87171;
-  font-size: 13px;
+  color: #FFC9C4;
+  font-size: 14px;
   margin: 0 0 16px;
   animation: fadeIn 0.2s ease-out;
   text-align: center;
@@ -151,7 +145,8 @@
 .lock-keypad {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
+  gap: 14px;
+  justify-items: center;
   margin-bottom: 24px;
   width: 100%;
   max-width: 280px;
@@ -170,7 +165,6 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  outline: none;
   transition: all 0.15s ease;
   user-select: none;
   font-family: inherit;
@@ -208,7 +202,7 @@
   border-radius: 24px;
   border: none;
   background: rgba(255, 255, 255, 0.1);
-  color: rgba(255, 255, 255, 0.4);
+  color: rgba(255, 255, 255, 0.7);
   font-size: 16px;
   font-weight: 600;
   display: flex;
@@ -220,20 +214,20 @@
 }
 
 .lock-submit-btn.active {
-  background: var(--accent-pink);
-  color: white;
+  background: white;
+  color: var(--primary-strong);
   cursor: pointer;
-  box-shadow: 0 4px 16px rgba(188, 125, 121, 0.4);
 }
 
 .lock-submit-btn.active:hover {
-  background-color: #c98884;
-  transform: translateY(-1px);
+  background-color: var(--primary-soft);
 }
 
 .lock-submit-btn.active:active {
   transform: translateY(1px);
 }
+
+.lock-screen-overlay :focus-visible { outline-color: white; }
 
 /* Animations */
 .shake-error {

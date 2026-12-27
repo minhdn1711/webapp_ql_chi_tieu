@@ -1,28 +1,37 @@
-import React from 'react';
-import { AlertTriangle, X } from 'lucide-react';
-import './ConfirmModal.css';
+import { useState } from 'react';
+import Modal from './Modal';
 
-const ConfirmModal = ({ isOpen, title, message, onConfirm, onCancel, confirmText = 'Xóa', cancelText = 'Hủy' }) => {
-  if (!isOpen) return null;
+const ConfirmDialog = ({ title, message, onConfirm, onCancel, confirmText = 'Xóa', cancelText = 'Hủy', requireText }) => {
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const blocked = Boolean(requireText) && typed.trim().toUpperCase() !== requireText;
+
+  const handleConfirm = async () => {
+    setBusy(true);
+    try {
+      await onConfirm();
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
-    <div className="modal-overlay" onClick={onCancel}>
-      <div className="modal-content confirm-modal" onClick={e => e.stopPropagation()}>
-        <div className="confirm-icon-wrapper">
-          <AlertTriangle size={32} color="#EF4444" />
+    <Modal title={title} onClose={onCancel} role="alertdialog" closeOnOverlay>
+      <p>{message}</p>
+      {requireText && (
+        <div className="field" style={{ margin: '20px 0 0' }}>
+          <label className="field-label" htmlFor="confirm-text">Gõ {requireText} để xác nhận</label>
+          <input id="confirm-text" className="input" autoComplete="off" value={typed} onChange={e => setTyped(e.target.value)} />
         </div>
-        <h3 className="confirm-title">{title}</h3>
-        <p className="confirm-message">{message}</p>
-        <div className="confirm-actions">
-          <button className="btn-secondary" onClick={onCancel}>{cancelText}</button>
-          <button className="btn-danger" onClick={onConfirm}>{confirmText}</button>
-        </div>
-        <button className="confirm-close" onClick={onCancel}>
-          <X size={18} />
-        </button>
+      )}
+      <div className="modal-actions">
+        <button type="button" className="btn btn-secondary" onClick={onCancel}>{cancelText}</button>
+        <button type="button" className="btn btn-danger" onClick={handleConfirm} disabled={blocked || busy}>{confirmText}</button>
       </div>
-    </div>
+    </Modal>
   );
 };
+
+const ConfirmModal = ({ isOpen, ...props }) => (isOpen ? <ConfirmDialog {...props} /> : null);
 
 export default ConfirmModal;

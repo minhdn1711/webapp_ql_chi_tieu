@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 export const useTransactions = () => {
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
 
   const fetchTransactions = async () => {
     try {
@@ -11,8 +12,10 @@ export const useTransactions = () => {
         const data = await res.json();
         setTransactions(data);
       }
+      setError(!res.ok);
     } catch (error) {
       console.error('Error fetching transactions:', error);
+      setError(true);
     } finally {
       setLoading(false);
     }
@@ -78,6 +81,8 @@ export const useTransactions = () => {
   return {
     transactions,
     loading,
+    error,
+    reload: fetchTransactions,
     addTransaction,
     deleteTransaction,
     updateTransaction

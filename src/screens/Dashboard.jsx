@@ -1,398 +1,233 @@
-import React, { useMemo, useState, useEffect } from 'react';
-import { NavLink } from 'react-router-dom';
-import { Plus, ArrowDownCircle, ArrowUpCircle, TrendingUp, ChevronRight } from 'lucide-react';
-import { formatCurrency, formatInput, getRawAmount, getCurrentMonth } from '../utils/format';
+import { useMemo, useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import { ChevronRight, ReceiptText } from 'lucide-react';
+import { formatCurrency, formatDate, getRawAmount, getCurrentMonth } from '../utils/format';
+import { buildCategoryMap, findCategory } from '../utils/categories';
 import { useTransactions } from '../hooks/useTransactions';
 import { useCategories } from '../context/CategoryContext';
+import TransactionRow from '../components/TransactionRow';
+import { LoadingState, ErrorState, EmptyState } from '../components/PageState';
 import './Dashboard.css';
 
+const fetchJson = async (url) => {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  return res.json();
+};
+
+const sumBy = (items, getValue) => items.reduce((sum, item) => sum + (Number(getValue(item)) || 0), 0);
+const percentOf = (part, total) => (total > 0 ? Math.round((part / total) * 100) : 0);
+
 const Dashboard = () => {
-  const { transactions, loading: transactionsLoading } = useTransactions();
+  const { transactions, loading: transactionsLoading, error: transactionsError } = useTransactions();
   const { categories } = useCategories();
-  const [goals, setGoals] = useState([]);
-  const [debts, setDebts] = useState([]);
-  const [dataLoading, setDataLoading] = useState(true);
-  const [settings, setSettings] = useState({ initial_balance: '0', gold_amount: '0' });
-  const [isEditingAssets, setIsEditingAssets] = useState(false);
-  const [tempSettings, setTempSettings] = useState({ initial_balance: '', gold_amount: '' });
+  const [data, setData] = useState(null);
+  const [dataError, setDataError] = useState(false);
 
-  // Create a lookup map for categories with legacy support
-  const categoriesMap = useMemo(() => {
-    const map = (categories || []).reduce((acc, cat) => {
-      if (cat && cat.id) acc[cat.id.toString()] = cat;
-      if (cat && cat.label) {
-        acc[cat.label.toLowerCase()] = cat;
-        // Also map by direct label for some legacy cases
-        acc[cat.label] = cat;
-      }
-      return acc;
-    }, {});
-
-    // Legacy mapping for hardcoded string IDs
-    const legacy = {
-      'food': { label: 'Ăn uống', color: 'var(--accent-pink)', icon: '🍔' },
-      'rent': { label: 'Tiền nhà', color: '#6d9177', icon: '🏠' },
-      'utilities': { label: 'Điện nước', color: '#E0A96D', icon: '⚡' },
-      'transport': { label: 'Di chuyển', color: '#9B9B9B', icon: '🚗' },
-      'shopping': { label: 'Mua sắm', color: 'var(--primary-green)', icon: '🛍️' },
-      'salary': { label: 'Lương', color: 'var(--primary-green)', icon: '💰' },
-      'bonus': { label: 'Thưởng', color: '#E0A96D', icon: '🎁' }
-    };
-
-    return { ...legacy, ...map };
-  }, [categories]);
+  const categoriesMap = useMemo(() => buildCategoryMap(categories), [categories]);
 
   useEffect(() => {
-    // Chờ cả 3 nguồn dữ liệu về xong mới hiển thị số dư,
-    // tránh số dư nhảy qua các giá trị trung gian khi từng fetch trả về
-    Promise.allSettled([
-      fetch('/api/goals').then(res => res.json()).then(setGoals).catch(() => setGoals([])),
-      fetch('/api/debts').then(res => res.json()).then(setDebts).catch(() => setDebts([])),
-      fetch('/api/settings').then(res => res.json()).then(data => {
-        setSettings(data);
-        // Format the initial_balance for the input field
-        setTempSettings({
-          ...data,
-          initial_balance: formatInput(data.initial_balance)
-        });
-      }).catch(() => {})
-    ]).then(() => setDataLoading(false));
+    // Chờ đủ mọi nguồn rồi mới hiện số dư; thiếu một nguồn thì số dư sẽ sai
+    Promise.all([fetchJson('/api/goals'), fetchJson('/api/debts'), fetchJson('/api/settings')])
+      .then(([goals, debts, settings]) => setData({ goals, debts, settings }))
+      .catch(err => {
+        console.error('Lỗi tải tổng quan:', err);
+        setDataError(true);
+      });
   }, []);
 
-  const saveSettings = async () => {
-    // Convert tempSettings back to raw numbers before saving
-    const toSave = {
-      ...tempSettings,
-      initial_balance: getRawAmount(tempSettings.initial_balance).toString()
-    };
-    
-    const res = await fetch('/api/settings', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(toSave)
+  const month = getCurrentMonth();
+  const monthTransactions = useMemo(
+    () => transactions.filter(t => t?.date?.startsWith(month)),
+    [transactions, month]
+  );
+  const monthExpenses = useMemo(() => monthTransactions.filter(t => t.type === 'expense'), [monthTransactions]);
+
+  const categorySpending = useMemo(() => {
+    // Gộp theo tên để mã danh mục cũ ('food') và mới ('1') không tách thành hai dòng
+    const grouped = {};
+    monthExpenses.forEach(t => {
+      const category = findCategory(categoriesMap, t.categoryId || t.category);
+      grouped[category.label] ??= { id: category.label, amount: 0, category };
+      grouped[category.label].amount += t.amount || 0;
     });
-    if (res.ok) {
-      setSettings(toSave);
-      setIsEditingAssets(false);
-    }
-  };
+    const sorted = Object.values(grouped).sort((a, b) => b.amount - a.amount);
 
-  const clearAllData = async () => {
-    if (window.confirm('Bạn có chắc chắn muốn xóa toàn bộ lịch sử giao dịch và quỹ tiết kiệm? Hành động này không thể hoàn tác.')) {
-      // We'll need to add a server endpoint for this, or just delete everything via existing APIs if possible
-      // For now, let's assume we add a /api/system/reset endpoint
-      const res = await fetch('/api/system/reset', { method: 'POST' });
-      if (res.ok) {
-        window.location.reload();
-      }
-    }
-  };
+    if (sorted.length <= 7) return sorted;
+    return [
+      ...sorted.slice(0, 6),
+      { id: 'rest', amount: sumBy(sorted.slice(6), c => c.amount), category: { label: 'Còn lại', color: 'var(--text-muted)', icon: '📦' } }
+    ];
+  }, [monthExpenses, categoriesMap]);
 
-  // Calculate for current month dynamically
-  const currentMonth = useMemo(() => {
-    return getCurrentMonth(); // "YYYY-MM" (local time)
-  }, []);
+  if (transactionsError || dataError) {
+    return <div className="screen"><ErrorState onRetry={() => window.location.reload()} /></div>;
+  }
+  if (transactionsLoading || !data) {
+    return <div className="screen"><LoadingState blocks={[210, 260, 220]} /></div>;
+  }
 
-  const currentMonthTransactions = useMemo(() => {
-    return (transactions || []).filter(t => t && t.date && t.date.startsWith(currentMonth));
-  }, [transactions, currentMonth]);
+  const { goals, debts, settings } = data;
+  const totalIncome = sumBy(monthTransactions.filter(t => t.type === 'income'), t => t.amount);
+  const totalExpense = sumBy(monthExpenses, t => t.amount);
+  const lentThisMonth = sumBy(monthExpenses.flatMap(t => t.splits || []), s => s.amount);
 
-  const totalIncome = useMemo(() => {
-    return currentMonthTransactions
-      .filter(t => t.type === 'income')
-      .reduce((acc, curr) => acc + (curr.amount || 0), 0);
-  }, [currentMonthTransactions]);
-
-  const totalExpense = useMemo(() => {
-    return currentMonthTransactions
-      .filter(t => t.type === 'expense')
-      .reduce((acc, curr) => acc + (curr.amount || 0), 0);
-  }, [currentMonthTransactions]);
-
-  // Total history income/expense for overall balance
-  const { totalHistoryIncome, totalHistoryExpense } = useMemo(() => {
-    let income = 0, expense = 0;
-    (transactions || []).forEach(curr => {
-      if (!curr) return;
-      const amt = Number(curr.amount) || 0;
-      if (curr.type === 'income') income += amt;
-      else expense += amt;
-    });
-    return { totalHistoryIncome: income, totalHistoryExpense: expense };
-  }, [transactions]);
-
-  const totalSaved = useMemo(() => {
-    return (goals || []).reduce((acc, g) => acc + Number(g.current || 0), 0);
-  }, [goals]);
-
+  const historyIncome = sumBy(transactions.filter(t => t.type === 'income'), t => t.amount);
+  const historyExpense = sumBy(transactions.filter(t => t.type !== 'income'), t => t.amount);
+  const totalSaved = sumBy(goals, g => g.current);
+  const initialBalance = getRawAmount(settings.initial_balance);
   // Số dư thực tế = tiền mặt thực có, tính trên TOÀN BỘ lịch sử.
   // Khoản cho vay (splits) đã nằm trong chi phí gốc, khi thu hồi nợ sẽ được
   // cộng lại qua giao dịch income "Thu hồi nợ" — nợ chưa đòi không nằm trong số dư.
-  const actualBalance = getRawAmount(settings.initial_balance) + totalHistoryIncome - totalHistoryExpense - totalSaved;
+  const actualBalance = initialBalance + historyIncome - historyExpense - totalSaved;
 
-  const totalReceivable = useMemo(() => {
-    return currentMonthTransactions
-      .filter(t => t.type === 'expense')
-      .reduce((acc, curr) => {
-        const splitAmount = curr.splits ? curr.splits.reduce((sum, s) => sum + (s.amount || 0), 0) : 0;
-        return acc + splitAmount;
-      }, 0);
-  }, [currentMonthTransactions]);
+  const totalDebt = sumBy(debts.filter(d => d.is_paid === 0), d => (d.amount || 0) - (d.paid_amount || 0));
 
-  // Calculate spending by category for the chart
-  const categorySpending = useMemo(() => {
-    const expenses = currentMonthTransactions.filter(t => t.type === 'expense');
-    const grouped = expenses.reduce((acc, curr) => {
-      let catId = 'other';
-      if (curr.categoryId) {
-        catId = curr.categoryId.toString();
-      } else if (curr.category) {
-        // Fallback for some very old data that might have 'category' field
-        catId = curr.category.toString();
-      }
-      acc[catId] = (acc[catId] || 0) + (curr.amount || 0);
-      return acc;
-    }, {});
+  const payers = [
+    { id: 'me', label: 'Tôi', color: 'var(--primary-green)' },
+    { id: 'partner', label: 'Vợ/Chồng', color: 'var(--accent-pink)' },
+    { id: 'shared', label: 'Quỹ chung', color: '#5B84B1' }
+  ]
+    .map(p => ({ ...p, amount: sumBy(monthExpenses.filter(t => t.by === p.id), t => t.amount) }))
+    .sort((a, b) => b.amount - a.amount);
 
-    const sorted = Object.entries(grouped)
-      .map(([id, amount]) => ({
-        id,
-        amount,
-        ...(categoriesMap[id] || 
-            categoriesMap[id.toLowerCase()] || 
-            { label: 'Khác', color: 'var(--text-muted)' })
-      }))
-      .sort((a, b) => b.amount - a.amount);
-
-    if (sorted.length <= 7) return sorted;
-    const top6 = sorted.slice(0, 6);
-    const othersAmount = sorted.slice(6).reduce((acc, curr) => acc + (curr.amount || 0), 0);
-    return [...top6, { id: 'other', label: 'Khác', color: 'var(--text-muted)', amount: othersAmount }];
-  }, [currentMonthTransactions, categoriesMap]);
-
-  // Calculate spending by payer
-  const payerSpending = useMemo(() => {
-    const expenses = currentMonthTransactions.filter(t => t.type === 'expense');
-    const grouped = expenses.reduce((acc, curr) => {
-      acc[curr.by] = (acc[curr.by] || 0) + curr.amount;
-      return acc;
-    }, { me: 0, partner: 0, shared: 0 });
-
-    return [
-      { id: 'me', label: 'Tôi chi', amount: grouped.me, color: 'var(--primary-green)' },
-      { id: 'partner', label: 'Vợ/Chồng chi', amount: grouped.partner, color: 'var(--accent-pink)' },
-      { id: 'shared', label: 'Quỹ chung', amount: grouped.shared, color: '#3B82F6' }
-    ].sort((a, b) => b.amount - a.amount);
-  }, [currentMonthTransactions]);
-
-  // Find max spending for chart relative heights
-  const maxSpending = Math.max(...categorySpending.map(c => c.amount), 1);
-
-  // Top Saving Goal
-  const topGoal = goals[0] || { title: 'Chưa có quỹ', current: 0, target: 1, icon: '💰' };
-  const goalPercent = topGoal.target ? Math.round(((topGoal.current || 0) / topGoal.target) * 100) : 0;
-
-  const totalDebt = (debts || [])
-    .filter(d => d && d.is_paid === 0)
-    .reduce((acc, curr) => acc + ((curr?.amount || 0) - (curr?.paid_amount || 0)), 0);
-
-  // Chỉ hiển thị số dư khi đã tải đủ transactions + goals + settings
-  const isLoading = transactionsLoading || dataLoading;
+  const recent = [...transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+  const monthNumber = Number(month.slice(5));
 
   return (
-    <div className="screen-container">
-      {/* Summary Cards */}
-      <div className="summary-cards">
-        <div className="card balance-card">
-          <p className="form-label text-white-muted">Số dư thực tế</p>
-          <h2 className="balance-amount">{isLoading ? 'Đang tải...' : `${formatCurrency(actualBalance)} đ`}</h2>
-          <p className="text-white-muted" style={{fontSize: '11px', marginTop: '4px', opacity: 0.9}}>
-            (Dựa trên tiền ban đầu và toàn bộ lịch sử)
-          </p>
-          {!isLoading && (
-          <div className="balance-breakdown mt-4">
-            <div className="breakdown-item">
-              <span>Tiền ban đầu</span>
-              <span>{formatCurrency(getRawAmount(settings.initial_balance))}</span>
-            </div>
-            <div className="breakdown-item">
-              <span>Tổng thu (+)</span>
-              <span>{formatCurrency(totalHistoryIncome)}</span>
-            </div>
-            <div className="breakdown-item">
-              <span>Tổng chi (-)</span>
-              <span>{formatCurrency(totalHistoryExpense)}</span>
-            </div>
-            <div className="breakdown-item">
-              <span>Tiết kiệm (Đang có)</span>
-              <span>{formatCurrency(totalSaved)}</span>
-            </div>
-          </div>
-          )}
-          <div className="flex-between mt-4">
-            <div className="income-expense">
-              <ArrowDownCircle size={16} color="#F2C4C4" />
-              <span>Thu tháng này: {(totalIncome / 1000000).toFixed(1)}Tr</span>
-            </div>
-            <div className="income-expense">
-              <ArrowUpCircle size={16} color="#F2C4C4" />
-              <span>Chi tháng này: {(totalExpense / 1000000).toFixed(1)}Tr</span>
-            </div>
-          </div>
-          {totalReceivable > 0 && (
-            <div className="receivable-note mt-2">
-              <span>Trong đó cho vay/chia: <strong>{formatCurrency(totalReceivable)} đ</strong></span>
-            </div>
-          )}
-        </div>
+    <div className="screen dashboard">
+      <div className="dash-main">
+        <section className="card balance-card" aria-labelledby="balance-title">
+          <h2 id="balance-title">Số dư thực tế</h2>
+          <p className="balance-amount money">{formatCurrency(actualBalance)} đ</p>
 
-        {totalDebt > 0 && (
-          <NavLink to="/debts" className="card debt-summary-card flex-between" style={{ textDecoration: 'none', color: 'inherit', marginTop: '-8px' }}>
+          <dl className="month-flow">
             <div>
-              <p className="form-label text-muted" style={{ marginBottom: '4px' }}>Bạn bè đang nợ</p>
-              <h3 className="debt-amount-text" style={{ color: 'var(--primary-green)', fontWeight: '800', margin: 0 }}>+{formatCurrency(totalDebt)} đ</h3>
+              <dt>Thu tháng {monthNumber}</dt>
+              <dd className="money text-income">{totalIncome > 0 ? '+' : ''}{formatCurrency(totalIncome)} đ</dd>
             </div>
-            <ChevronRight size={20} color="var(--primary-green)" />
-          </NavLink>
-        )}
-      </div>
-
-      {/* Asset Management Card */}
-      <div className="card mb-6 asset-card">
-        <div className="flex-between mb-4">
-          <h3 style={{fontSize: '16px'}}>Tài sản & Cài đặt</h3>
-          {!isEditingAssets ? (
-            <button className="text-link" onClick={() => setIsEditingAssets(true)}>Sửa</button>
-          ) : (
-            <div className="flex-row gap-2">
-              <button className="text-link" onClick={() => setIsEditingAssets(false)}>Hủy</button>
-              <button className="text-link font-bold" onClick={saveSettings}>Lưu</button>
+            <div>
+              <dt>Chi tháng {monthNumber}</dt>
+              <dd className="money text-expense">{totalExpense > 0 ? '-' : ''}{formatCurrency(totalExpense)} đ</dd>
             </div>
+          </dl>
+          {lentThisMonth > 0 && (
+            <p className="lent-note">Khoản chi gồm <span className="money">{formatCurrency(lentThisMonth)} đ</span> cho vay hoặc chia tiền.</p>
           )}
-        </div>
-        
-        <div className="asset-grid">
-          <div className="asset-item">
-            <span className="asset-label">Tiền ban đầu:</span>
-            {isEditingAssets ? (
-              <input 
-                type="text" 
-                className="asset-input"
-                value={tempSettings.initial_balance}
-                onChange={e => setTempSettings({...tempSettings, initial_balance: formatInput(e.target.value)})}
-              />
-            ) : (
-              <span className="asset-value">{formatCurrency(getRawAmount(settings.initial_balance))} đ</span>
-            )}
+
+          <details className="balance-details">
+            <summary>Cách tính số dư <ChevronRight size={16} /></summary>
+            <dl>
+              <div><dt>Tiền ban đầu</dt><dd className="money">{formatCurrency(initialBalance)} đ</dd></div>
+              <div><dt>Tổng thu từ trước đến nay</dt><dd className="money">+{formatCurrency(historyIncome)} đ</dd></div>
+              <div><dt>Tổng chi từ trước đến nay</dt><dd className="money">-{formatCurrency(historyExpense)} đ</dd></div>
+              <div><dt>Đang để trong quỹ tiết kiệm</dt><dd className="money">-{formatCurrency(totalSaved)} đ</dd></div>
+            </dl>
+          </details>
+        </section>
+
+        <section className="card" aria-labelledby="category-title">
+          <div className="card-head"><h2 id="category-title">Chi theo danh mục, tháng {monthNumber}</h2></div>
+          {categorySpending.length === 0 ? (
+            <p className="text-muted">Chưa có khoản chi nào trong tháng này.</p>
+          ) : (
+            <ul className="spend-list">
+              {categorySpending.map(({ id, amount, category }) => (
+                <li key={id}>
+                  <span className="emoji-tile" style={{ '--tile': category.color }} aria-hidden="true">{category.icon || '📦'}</span>
+                  <div className="spend-body">
+                    <div className="spend-line">
+                      <span className="spend-label">{category.label}</span>
+                      <span className="money">{formatCurrency(amount)} đ</span>
+                      <span className="spend-percent money">{percentOf(amount, totalExpense)}%</span>
+                    </div>
+                    <div className="progress"><span style={{ width: `${(amount / totalExpense) * 100}%`, background: category.color }} /></div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="card" aria-labelledby="recent-title">
+          <div className="card-head">
+            <h2 id="recent-title">Giao dịch gần đây</h2>
+            <Link to="/transactions" className="text-link">Xem tất cả <ChevronRight size={16} /></Link>
           </div>
-          <div className="asset-item">
-            <span className="asset-label">Vàng đang có:</span>
-            {isEditingAssets ? (
-              <input 
-                type="text" 
-                className="asset-input"
-                placeholder="VD: 5 chỉ, 2 cây..."
-                value={tempSettings.gold_amount}
-                onChange={e => setTempSettings({...tempSettings, gold_amount: e.target.value})}
-              />
-            ) : (
-              <span className="asset-value" style={{color: '#E0A96D', fontWeight: '700'}}>
-                {settings.gold_amount || '0'}
-              </span>
-            )}
+          {recent.length === 0 ? (
+            <EmptyState icon={ReceiptText} title="Chưa có giao dịch" action={<Link to="/add" className="btn btn-primary">Thêm giao dịch</Link>}>
+              Ghi khoản thu hoặc chi đầu tiên để bắt đầu theo dõi.
+            </EmptyState>
+          ) : (
+            <ul className="tx-list">
+              {recent.map(t => (
+                <TransactionRow key={t.id} transaction={t} category={findCategory(categoriesMap, t.categoryId)} meta={formatDate(t.date).slice(0, 5)} />
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      <div className="dash-side">
+        {totalDebt > 0 && (
+          <Link to="/debts" className="card debt-link">
+            <span>
+              <span className="debt-link-label">Bạn bè đang nợ</span>
+              <span className="debt-link-amount money">{formatCurrency(totalDebt)} đ</span>
+            </span>
+            <ChevronRight size={20} />
+          </Link>
+        )}
+
+        <section className="card" aria-labelledby="payer-title">
+          <div className="card-head"><h2 id="payer-title">Ai chi tháng này</h2></div>
+          <ul className="payer-list">
+            {payers.map(p => (
+              <li key={p.id}>
+                <div className="spend-line">
+                  <span className="spend-label">{p.label}</span>
+                  <span className="money">{formatCurrency(p.amount)} đ</span>
+                  <span className="spend-percent money">{percentOf(p.amount, totalExpense)}%</span>
+                </div>
+                <div className="progress"><span style={{ width: `${percentOf(p.amount, totalExpense)}%`, background: p.color }} /></div>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="card" aria-labelledby="goals-title">
+          <div className="card-head">
+            <h2 id="goals-title">Quỹ tiết kiệm</h2>
+            <Link to="/goals" className="text-link">Xem tất cả <ChevronRight size={16} /></Link>
           </div>
-        </div>
-        
-        {isEditingAssets && (
-          <div className="mt-4 pt-4 border-top">
-            <button 
-              className="btn-outline-danger w-full" 
-              onClick={clearAllData}
-              style={{color: '#dc3545', border: '1px solid #dc3545', padding: '8px', borderRadius: '8px', width: '100%', background: 'transparent'}}
-            >
-              Xóa sạch lịch sử giao dịch & Quỹ
-            </button>
-          </div>
+          {goals.length === 0 ? (
+            <p className="text-muted">Chưa có quỹ nào.</p>
+          ) : (
+            <ul className="payer-list">
+              {goals.slice(0, 3).map(g => {
+                const percent = percentOf(g.current || 0, g.target);
+                return (
+                  <li key={g.id}>
+                    <div className="spend-line">
+                      <span className="spend-label"><span aria-hidden="true">{g.icon || '💰'}</span> {g.title}</span>
+                      <span className="spend-percent money">{percent}%</span>
+                    </div>
+                    <div className="progress"><span style={{ width: `${Math.max(0, Math.min(percent, 100))}%`, background: g.color || undefined }} /></div>
+                    <p className="text-muted money">{formatCurrency(g.current)} / {formatCurrency(g.target)} đ</p>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        {settings.gold_amount && settings.gold_amount !== '0' && (
+          <section className="card gold-card">
+            <h2>Vàng đang có</h2>
+            <p>{settings.gold_amount}</p>
+          </section>
         )}
       </div>
-
-      {/* Spending Chart */}
-      <div className="card chart-card mb-6">
-        <div className="flex-between mb-4">
-          <h3>Chi tiêu theo danh mục</h3>
-          <TrendingUp size={18} color="var(--text-muted)" />
-        </div>
-        <div className="chart-placeholder">
-          <div className="chart-bars">
-            {categorySpending.map(cat => (
-              <div className="bar-group" key={cat.id}>
-                <div
-                  className="bar"
-                  style={{
-                    height: `${Math.max((cat.amount / maxSpending) * 100, 10)}%`,
-                    backgroundColor: cat.color
-                  }}
-                  title={`${formatCurrency(cat.amount)} đ`}
-                ></div>
-                <span className="bar-label">{cat.label}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {/* Payer Analysis Section */}
-      <div className="card payer-analysis mb-6">
-        <h3 className="mb-4">Thu chi cá nhân</h3>
-        <div className="payer-list">
-          {payerSpending.map(payer => {
-            const payerPercent = totalExpense > 0 ? Math.round((payer.amount / totalExpense) * 100) : 0;
-            return (
-              <div key={payer.id} className="payer-item">
-                <div className="flex-between mb-1">
-                  <span className="payer-label">{payer.label}</span>
-                  <span className="payer-amount">{formatCurrency(payer.amount)} đ ({payerPercent}%)</span>
-                </div>
-                <div className="progress-bar-bg mini">
-                  <div
-                    className="progress-bar-fill"
-                    style={{ width: `${payerPercent}%`, backgroundColor: payer.color }}
-                  ></div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Saving Goal Progress */}
-      <div className="card">
-        <div className="flex-between mb-2">
-          <h3>Mục tiêu tiết kiệm</h3>
-          <NavLink to="/goals" className="view-all">
-            Xem tất cả <ChevronRight size={16} />
-          </NavLink>
-        </div>
-
-        <div className="goal-item">
-          <div className="flex-between mb-2">
-            <div className="flex-row gap-2">
-              <span className="goal-icon">{topGoal.icon}</span>
-              <span className="font-medium">{topGoal.title}</span>
-            </div>
-            <span className="font-semibold text-primary">{goalPercent}%</span>
-          </div>
-          <div className="progress-bar-bg">
-            <div className="progress-bar-fill" style={{ width: `${goalPercent}%` }}></div>
-          </div>
-          <p className="text-muted mt-2 text-right">Đã gom: {(topGoal.current / 1000000).toFixed(1)}Tr / {(topGoal.target / 1000000).toFixed(1)}Tr</p>
-        </div>
-      </div>
-
-      {/* Floating Action Button */}
-      <NavLink to="/add" className="fab">
-        <Plus size={28} />
-      </NavLink>
     </div>
   );
 };

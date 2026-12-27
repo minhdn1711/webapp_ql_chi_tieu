@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import { createContext, useContext, useState, useCallback } from 'react';
 import { CheckCircle, AlertCircle, X, Info } from 'lucide-react';
 import './Toast.css';
 
@@ -22,7 +22,7 @@ export const ToastProvider = ({ children }) => {
   return (
     <ToastContext.Provider value={{ addToast }}>
       {children}
-      <div className="toast-container">
+      <div className="toast-container" aria-live="polite">
         {toasts.map((toast) => (
           <div key={toast.id} className={`toast toast-${toast.type} animate-slideIn`}>
             <div className="toast-icon">
@@ -31,7 +31,7 @@ export const ToastProvider = ({ children }) => {
               {toast.type === 'info' && <Info size={20} />}
             </div>
             <div className="toast-message">{toast.message}</div>
-            <button className="toast-close" onClick={() => removeToast(toast.id)}>
+            <button type="button" className="toast-close" aria-label="Đóng thông báo" onClick={() => removeToast(toast.id)}>
               <X size={16} />
             </button>
           </div>

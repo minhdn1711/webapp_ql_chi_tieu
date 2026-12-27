@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Delete, Lock, Eye, EyeOff, Check, ChevronRight } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { Delete, Lock, Eye, EyeOff } from 'lucide-react';
 import './LockScreen.css';
 
 const LockScreen = ({ onUnlock }) => {
@@ -157,7 +157,7 @@ const LockScreen = ({ onUnlock }) => {
           <div className="lock-avatar-wrapper">
             <img 
               src={profile.avatar} 
-              alt="User Avatar" 
+              alt="" 
               className="lock-avatar" 
               onError={(e) => {
                 e.target.src = 'https://api.dicebear.com/7.x/adventurer/svg?seed=Felix';
@@ -168,7 +168,7 @@ const LockScreen = ({ onUnlock }) => {
             </div>
           </div>
           <h2 className="lock-username">{profile.username}</h2>
-          <p className="lock-subtitle">Ứng dụng đã được khóa bảo mật</p>
+          <p className="lock-subtitle">Nhập mã để mở ứng dụng</p>
         </div>
 
         {timeLeft > 0 ? (
@@ -191,7 +191,7 @@ const LockScreen = ({ onUnlock }) => {
                   type="text" 
                   className="lock-password-text" 
                   value={password}
-                  placeholder="Nhập mã mở khóa" 
+                  placeholder="Nhập mã" aria-label="Mã mở khóa"
                   readOnly 
                 />
               ) : (
@@ -207,8 +207,8 @@ const LockScreen = ({ onUnlock }) => {
             </div>
 
             {error && (
-              <p className="lock-error-message">
-                Mật khẩu không đúng. Còn lại {attempts} lần nhập!
+              <p className="lock-error-message" role="alert">
+                Mã không đúng. Còn {attempts} lần thử.
               </p>
             )}
 
@@ -229,7 +229,7 @@ const LockScreen = ({ onUnlock }) => {
                 type="button" 
                 className="keypad-btn utility" 
                 onClick={() => setShowPassword(!showPassword)}
-                title={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                aria-label={showPassword ? "Ẩn mã" : "Hiện mã"}
               >
                 {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
               </button>
@@ -246,7 +246,7 @@ const LockScreen = ({ onUnlock }) => {
                 type="button" 
                 className="keypad-btn utility" 
                 onClick={handleBackspace}
-                title="Xóa chữ số vừa nhập"
+                aria-label="Xóa chữ số vừa nhập"
               >
                 <Delete size={20} />
               </button>
@@ -259,8 +259,7 @@ const LockScreen = ({ onUnlock }) => {
               onClick={() => handleSubmit()}
               disabled={loading || password.length === 0}
             >
-              {loading ? 'Đang kiểm tra...' : 'Mở khóa ứng dụng'}
-              <ChevronRight size={18} />
+              {loading ? 'Đang kiểm tra...' : 'Mở khóa'}
             </button>
           </>
         )}

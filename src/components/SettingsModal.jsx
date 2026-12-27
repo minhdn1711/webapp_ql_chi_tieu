@@ -1,290 +1,214 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { X, Camera, Lock, User, Check, KeyRound, ShieldAlert } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
+import { Camera, ChevronRight, Lock } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
+import { formatInput, getRawAmount } from '../utils/format';
+import Modal from './Modal';
+import ConfirmModal from './ConfirmModal';
 import './SettingsModal.css';
 
-const PRESET_AVATARS = [
-  'https://api.dicebear.com/7.x/adventurer/svg?seed=Felix',
-  'https://api.dicebear.com/7.x/adventurer/svg?seed=Aneka',
-  'https://api.dicebear.com/7.x/adventurer/svg?seed=Jude',
-  'https://api.dicebear.com/7.x/adventurer/svg?seed=Jack',
-  'https://api.dicebear.com/7.x/adventurer/svg?seed=Leah',
-  'https://api.dicebear.com/7.x/adventurer/svg?seed=Loki',
-  'https://api.dicebear.com/7.x/adventurer/svg?seed=Coco',
-  'https://api.dicebear.com/7.x/adventurer/svg?seed=Buster'
-];
+const PRESET_AVATARS = ['Felix', 'Aneka', 'Jude', 'Jack', 'Leah', 'Loki', 'Coco', 'Buster']
+  .map(seed => `https://api.dicebear.com/7.x/adventurer/svg?seed=${seed}`);
 
-const SettingsModal = ({ isOpen, onClose, currentProfile, onProfileUpdate, onLockApp }) => {
+const sendJson = async (url, method, body) => {
+  const res = await fetch(url, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) throw new Error(data.error || 'Lưu không thành công');
+};
+
+const SettingsModal = ({ onClose, currentProfile, onProfileUpdate, onAssetsUpdate, onLockApp }) => {
   const { addToast } = useToast();
-  
-  // Profile state
-  const [username, setUsername] = useState('');
-  const [selectedAvatar, setSelectedAvatar] = useState('');
-  
-  // Password state
+  const [username, setUsername] = useState(currentProfile.username || 'Gia Đình Nhỏ');
+  const [avatar, setAvatar] = useState(currentProfile.avatar || PRESET_AVATARS[0]);
+  // null cho đến khi tải xong, để không ghi đè tài sản bằng giá trị trống
+  const [assets, setAssets] = useState(null);
+  const [assetsChanged, setAssetsChanged] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPasswordChange, setShowPasswordChange] = useState(false);
-  
-  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const fileInputRef = useRef(null);
 
-  // Sync profile data when modal opens
   useEffect(() => {
-    if (currentProfile) {
-      setUsername(currentProfile.username || 'Gia Đình Nhỏ');
-      setSelectedAvatar(currentProfile.avatar || PRESET_AVATARS[0]);
-    }
-  }, [currentProfile, isOpen]);
+    fetch('/api/settings')
+      .then(res => {
+        if (!res.ok) throw new Error(res.status);
+        return res.json();
+      })
+      .then(data => setAssets({
+        initial_balance: formatInput(data.initial_balance),
+        gold_amount: data.gold_amount || ''
+      }))
+      .catch(err => {
+        console.error('Lỗi tải tài sản:', err);
+        setError('Không tải được phần tài sản. Đóng rồi mở lại cài đặt để thử lại.');
+      });
+  }, []);
 
-  if (!isOpen) return null;
-
-  const handleAvatarSelect = (url) => {
-    setSelectedAvatar(url);
+  const updateAssets = (changes) => {
+    setAssets({ ...assets, ...changes });
+    setAssetsChanged(true);
   };
 
   const handleFileUpload = (e) => {
     const file = e.target.files[0];
     if (!file) return;
-
     if (file.size > 8 * 1024 * 1024) {
-      addToast('Ảnh vượt quá dung lượng 8MB!', 'error');
+      addToast('Ảnh vượt quá dung lượng 8MB', 'error');
       return;
     }
-
     const reader = new FileReader();
-    reader.onloadend = () => {
-      setSelectedAvatar(reader.result); // Base64 representation
-      addToast('Tải ảnh đại diện thành công!', 'success');
-    };
+    reader.onload = () => setAvatar(reader.result);
     reader.readAsDataURL(file);
   };
 
-  const handleSaveProfile = async (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
+    setError('');
     if (!username.trim()) {
-      addToast('Tên người dùng không được để trống!', 'error');
+      setError('Nhập tên hiển thị.');
+      return;
+    }
+    // Bàn phím màn hình khóa chỉ nhập được số, tối đa 6 chữ số
+    if (showPassword && !/^\d{4,6}$/.test(newPassword)) {
+      setError('Mã mới phải gồm 4 đến 6 chữ số.');
+      return;
+    }
+    if (showPassword && newPassword !== confirmPassword) {
+      setError('Hai lần nhập mã mới không khớp.');
       return;
     }
 
-    setLoading(true);
+    setSaving(true);
     try {
-      const response = await fetch('/api/settings/profile', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, avatar: selectedAvatar })
-      });
-      const data = await response.json();
-
-      if (data.success) {
-        addToast('Cập nhật hồ sơ thành công!', 'success');
-        onProfileUpdate({ username, avatar: selectedAvatar });
-        
-        // Handle password change if filled
-        if (showPasswordChange && currentPassword && newPassword) {
-          await handleSavePassword();
-        } else {
-          onClose();
-        }
-      } else {
-        addToast(data.error || 'Cập nhật thất bại!', 'error');
+      if (showPassword) {
+        await sendJson('/api/settings/password', 'PUT', { currentPassword, newPassword });
+        setShowPassword(false);
       }
+      await sendJson('/api/settings/profile', 'PUT', { username, avatar });
+      onProfileUpdate({ username, avatar });
+      if (assets && assetsChanged) {
+        await sendJson('/api/settings', 'POST', {
+          initial_balance: getRawAmount(assets.initial_balance).toString(),
+          gold_amount: assets.gold_amount
+        });
+        onAssetsUpdate();
+      }
+      addToast('Đã lưu cài đặt', 'success');
+      onClose();
     } catch (err) {
       console.error(err);
-      addToast('Lỗi kết nối máy chủ!', 'error');
-    } finally {
-      setLoading(false);
+      setError(err instanceof TypeError ? 'Không kết nối được máy chủ.' : err.message);
+      setSaving(false);
     }
   };
 
-  const handleSavePassword = async () => {
-    if (newPassword !== confirmPassword) {
-      addToast('Mật khẩu xác nhận không khớp!', 'error');
-      throw new Error('Mismatched password');
-    }
-
-    if (newPassword.length < 4) {
-      addToast('Mật khẩu mới phải từ 4 ký tự trở lên!', 'error');
-      throw new Error('Password too short');
-    }
-
+  const handleReset = async () => {
     try {
-      const response = await fetch('/api/settings/password', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ currentPassword, newPassword })
-      });
-      const data = await response.json();
-
-      if (data.success) {
-        addToast('Đổi mật khẩu thành công!', 'success');
-        setCurrentPassword('');
-        setNewPassword('');
-        setConfirmPassword('');
-        setShowPasswordChange(false);
-        onClose();
-      } else {
-        addToast(data.error || 'Mật khẩu cũ không chính xác!', 'error');
-        throw new Error(data.error);
-      }
+      const res = await fetch('/api/system/reset', { method: 'POST' });
+      if (!res.ok) throw new Error(res.status);
+      window.location.reload();
     } catch (err) {
-      console.error(err);
-      throw err;
+      console.error('Lỗi xóa dữ liệu:', err);
+      addToast('Chưa xóa được dữ liệu', 'error');
+      setConfirmReset(false);
     }
   };
 
-  const triggerFileInput = () => {
-    fileInputRef.current.click();
-  };
+  if (confirmReset) {
+    return (
+      <ConfirmModal
+        isOpen
+        title="Xóa toàn bộ dữ liệu?"
+        message="Mọi giao dịch, khoản nợ và quỹ tiết kiệm sẽ bị xóa vĩnh viễn. Danh mục và cài đặt được giữ lại."
+        requireText="XOA"
+        confirmText="Xóa dữ liệu"
+        onConfirm={handleReset}
+        onCancel={() => setConfirmReset(false)}
+      />
+    );
+  }
 
   return (
-    <div className="settings-modal-overlay" onClick={onClose}>
-      <div className="settings-modal-content" onClick={(e) => e.stopPropagation()}>
-        <div className="settings-modal-header">
-          <h2>Cài Đặt & Bảo Mật</h2>
-          <button className="settings-close-btn" onClick={onClose}>
-            <X size={20} />
-          </button>
-        </div>
-
-        <div className="settings-modal-body">
-          {/* Avatar selector & preview */}
-          <div className="avatar-preview-section">
-            <div className="settings-avatar-wrapper" onClick={triggerFileInput} title="Nhấp để tải ảnh lên">
-              <img 
-                src={selectedAvatar} 
-                alt="Profile Preview" 
-                className="settings-avatar-preview"
-                onError={(e) => {
-                  e.target.src = PRESET_AVATARS[0];
-                }}
-              />
-              <div className="avatar-upload-icon">
-                <Camera size={16} color="#fff" />
-              </div>
-            </div>
-            <input 
-              type="file" 
-              ref={fileInputRef} 
-              style={{ display: 'none' }} 
-              accept="image/*" 
-              onChange={handleFileUpload} 
-            />
-            <p className="avatar-tip">Bấm vào ảnh để tải lên từ thiết bị hoặc chọn mẫu bên dưới:</p>
-            
-            {/* Presets Grid */}
-            <div className="avatar-presets-grid">
-              {PRESET_AVATARS.map((url, index) => (
-                <button
-                  key={index}
-                  type="button"
-                  className={`avatar-preset-btn ${selectedAvatar === url ? 'active' : ''}`}
-                  onClick={() => handleAvatarSelect(url)}
-                >
-                  <img src={url} alt={`Preset ${index + 1}`} />
-                  {selectedAvatar === url && (
-                    <div className="preset-selected-badge">
-                      <Check size={10} color="#fff" strokeWidth={3} />
-                    </div>
-                  )}
-                </button>
-              ))}
+    <Modal title="Cài đặt" onClose={onClose}>
+      <form onSubmit={handleSave}>
+        <section className="settings-section">
+          <h3>Hồ sơ</h3>
+          <div className="settings-profile">
+            <button type="button" className="avatar-upload" onClick={() => fileInputRef.current.click()} aria-label="Tải ảnh đại diện lên">
+              <img src={avatar} alt="" />
+              <span><Camera size={14} /></span>
+            </button>
+            <input type="file" ref={fileInputRef} hidden accept="image/*" onChange={handleFileUpload} />
+            <div className="settings-name">
+              <label className="field-label" htmlFor="username">Tên hiển thị</label>
+              <input id="username" type="text" className="input" value={username} onChange={(e) => setUsername(e.target.value)} required />
             </div>
           </div>
+          <div className="avatar-presets" role="group" aria-label="Ảnh đại diện có sẵn">
+            {PRESET_AVATARS.map((url, i) => (
+              <button key={url} type="button" aria-pressed={avatar === url} aria-label={`Ảnh mẫu ${i + 1}`} onClick={() => setAvatar(url)}><img src={url} alt="" /></button>
+            ))}
+          </div>
+          <Link to="/categories" className="settings-row" onClick={onClose}>Quản lý danh mục <ChevronRight size={18} /></Link>
+        </section>
 
-          <form onSubmit={handleSaveProfile} className="settings-form">
-            {/* Username Input */}
-            <div className="settings-form-group">
-              <label className="settings-form-label">
-                <User size={16} /> Tên hiển thị
-              </label>
-              <input
-                type="text"
-                className="settings-form-input"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Nhập tên hiển thị..."
-                required
-              />
-            </div>
+        <section className="settings-section">
+          <h3>Tài sản</h3>
+          <div className="field">
+            <label className="field-label" htmlFor="initial-balance">Tiền ban đầu (đ)</label>
+            <input id="initial-balance" type="text" inputMode="numeric" className="input" disabled={!assets} value={assets?.initial_balance ?? ''} onChange={e => updateAssets({ initial_balance: formatInput(e.target.value) })} />
+            <p className="field-hint">Số tiền có sẵn trước khi bắt đầu ghi chép, dùng để tính số dư.</p>
+          </div>
+          <div className="field">
+            <label className="field-label" htmlFor="gold">Vàng đang có</label>
+            <input id="gold" type="text" className="input" placeholder="Ví dụ: 5 chỉ" disabled={!assets} value={assets?.gold_amount ?? ''} onChange={e => updateAssets({ gold_amount: e.target.value })} />
+          </div>
+        </section>
 
-            {/* Quick Lock Application */}
-            <div className="quick-lock-section">
-              <button 
-                type="button" 
-                className="quick-lock-btn" 
-                onClick={() => {
-                  onLockApp();
-                  onClose();
-                }}
-              >
-                <ShieldAlert size={16} /> Khóa ứng dụng ngay lập tức
-              </button>
-            </div>
-
-            {/* Toggle Password Section */}
-            <div className="password-accordion-header" onClick={() => setShowPasswordChange(!showPasswordChange)}>
-              <div className="accordion-title">
-                <KeyRound size={16} />
-                <span>Thiết lập / Thay đổi mật khẩu</span>
-              </div>
-              <span className={`accordion-arrow ${showPasswordChange ? 'open' : ''}`}>▼</span>
-            </div>
-
-            {showPasswordChange && (
-              <div className="password-fields animate-slideDown">
-                <div className="settings-form-group">
-                  <label className="settings-form-label">Mật khẩu hiện tại</label>
-                  <input
-                    type="password"
-                    className="settings-form-input"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="Mật khẩu cũ của bạn..."
-                    required={showPasswordChange}
-                  />
+        <section className="settings-section">
+          <h3>Bảo mật</h3>
+          <button type="button" className="settings-row" onClick={onLockApp}>Khóa ứng dụng ngay <Lock size={18} /></button>
+          <button type="button" className="settings-row" aria-expanded={showPassword} onClick={() => setShowPassword(!showPassword)}>
+            Đổi mã khóa <ChevronRight size={18} className={showPassword ? 'is-open' : ''} />
+          </button>
+          {showPassword && (
+            <div className="password-fields">
+              {[
+                ['current-pin', 'Mã hiện tại', currentPassword, setCurrentPassword, 'current-password'],
+                ['new-pin', 'Mã mới (4 đến 6 chữ số)', newPassword, setNewPassword, 'new-password'],
+                ['confirm-pin', 'Nhập lại mã mới', confirmPassword, setConfirmPassword, 'new-password']
+              ].map(([id, label, value, setValue, autoComplete]) => (
+                <div className="field" key={id}>
+                  <label className="field-label" htmlFor={id}>{label}</label>
+                  <input id={id} type="password" inputMode="numeric" autoComplete={autoComplete} className="input" value={value} onChange={(e) => setValue(e.target.value)} required />
                 </div>
-                <div className="settings-form-row">
-                  <div className="settings-form-group">
-                    <label className="settings-form-label">Mật khẩu mới</label>
-                    <input
-                      type="password"
-                      className="settings-form-input"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Mã mới..."
-                      required={showPasswordChange}
-                    />
-                  </div>
-                  <div className="settings-form-group">
-                    <label className="settings-form-label">Nhập lại mã mới</label>
-                    <input
-                      type="password"
-                      className="settings-form-input"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Nhập lại..."
-                      required={showPasswordChange}
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Actions */}
-            <div className="settings-actions">
-              <button type="button" className="settings-cancel-btn" onClick={onClose} disabled={loading}>
-                Hủy bỏ
-              </button>
-              <button type="submit" className="settings-submit-btn" disabled={loading}>
-                {loading ? 'Đang lưu...' : 'Lưu cài đặt'}
-              </button>
+              ))}
             </div>
-          </form>
+          )}
+        </section>
+
+        <section className="settings-section">
+          <h3>Dữ liệu</h3>
+          <button type="button" className="btn btn-danger-outline btn-block" onClick={() => setConfirmReset(true)}>Xóa toàn bộ dữ liệu</button>
+        </section>
+
+        <div className="settings-footer">
+          {error && <div className="form-error" role="alert">{error}</div>}
+          <div className="modal-actions">
+            <button type="button" className="btn btn-secondary" onClick={onClose} disabled={saving}>Hủy</button>
+            <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? 'Đang lưu...' : 'Lưu cài đặt'}</button>
+          </div>
         </div>
-      </div>
-    </div>
+      </form>
+    </Modal>
   );
 };
 

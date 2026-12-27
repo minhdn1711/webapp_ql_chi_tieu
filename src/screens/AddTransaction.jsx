@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTransactions } from '../hooks/useTransactions';
-import { AlertCircle, X, Loader2 } from 'lucide-react';
+import { AlertCircle, Check, X } from 'lucide-react';
 import { formatInput, getRawAmount, getToday } from '../utils/format';
 import { useToast } from '../context/ToastContext';
 import { useCategories } from '../context/CategoryContext';
-import { Link } from 'react-router-dom';
+import { LoadingState } from '../components/PageState';
 import './AddTransaction.css';
+
+const PAYERS = [['me', 'Tôi'], ['partner', 'Vợ/Chồng'], ['shared', 'Quỹ chung']];
 
 const AddTransaction = ({ isEdit = false }) => {
   const navigate = useNavigate();
@@ -43,12 +45,16 @@ const AddTransaction = ({ isEdit = false }) => {
   
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(isEdit);
+  const [saving, setSaving] = useState(false);
 
   // Fetch data if in edit mode
-  React.useEffect(() => {
+  useEffect(() => {
     if (isEdit && id) {
       fetch(`/api/transactions/${id}`)
-        .then(res => res.json())
+        .then(res => {
+          if (!res.ok) throw new Error('Không tìm thấy giao dịch');
+          return res.json();
+        })
         .then(data => {
           setType(data.type);
           setAmount(formatInput(data.amount));
@@ -65,7 +71,7 @@ const AddTransaction = ({ isEdit = false }) => {
           }
           setIsLoading(false);
         })
-        .catch(err => {
+        .catch(() => {
           addToast('Không thể tải thông tin giao dịch', 'error');
           navigate('/transactions');
         });
@@ -76,6 +82,7 @@ const AddTransaction = ({ isEdit = false }) => {
   const handleCategoryChange = (val) => {
     if (val === null || val === undefined) return;
     setCategoryId(val);
+    setError('');
     const selectedCat = (categories || []).find(c => c.id && c.id.toString() === val.toString());
     if (selectedCat && selectedCat.label === 'Cho vay') {
       setIsSplit(true);
@@ -160,16 +167,21 @@ const AddTransaction = ({ isEdit = false }) => {
     };
 
     const handleSave = async () => {
+      setSaving(true);
       let res;
-      if (isEdit) {
-        res = await updateTransaction(id, newTransaction);
-        if (res.ok) addToast('Đã cập nhật giao dịch!', 'success');
-      } else {
-        res = await addTransaction(newTransaction);
-        if (res.ok) addToast('Đã thêm giao dịch mới!', 'success');
+      try {
+        res = isEdit ? await updateTransaction(id, newTransaction) : await addTransaction(newTransaction);
+      } catch {
+        res = null;
       }
-      
-      if (res.ok) navigate(isEdit ? '/transactions' : '/');
+
+      if (!res?.ok) {
+        setError('Chưa lưu được giao dịch. Kiểm tra kết nối rồi thử lại.');
+        setSaving(false);
+        return;
+      }
+      addToast(isEdit ? 'Đã cập nhật giao dịch' : 'Đã thêm giao dịch', 'success');
+      navigate(isEdit ? '/transactions' : '/');
     };
 
     handleSave();
@@ -180,194 +192,140 @@ const AddTransaction = ({ isEdit = false }) => {
     setCategoryId(''); // Reset category when type changes
   };
 
-  if (isLoading) return (
-    <div className="screen-container flex-center" style={{height: '60vh'}}>
-      <Loader2 className="animate-spin" size={32} color="var(--primary-green)" />
-    </div>
-  );
+  const handleTitleChange = (val) => {
+    setTitle(val);
+    // Đoán danh mục chi từ ghi chú khi chưa chọn
+    if (categoryId || type !== 'expense') return;
+    const word = val.toLowerCase().split(' ').find(w => keywordMap[w]);
+    const match = word && categories.find(c => String(c.id) === keywordMap[word] && c.type === type);
+    if (match) handleCategoryChange(String(match.id));
+  };
+
+  if (isLoading) return <div className="screen"><LoadingState blocks={[52, 120, 260]} /></div>;
 
   return (
-    <div className="screen-container">
-      <h2 className="mb-4">{isEdit ? 'Sửa giao dịch' : 'Thêm giao dịch'}</h2>
-      <div className="type-toggle mb-6">
-        <button 
-          className={`toggle-btn ${type === 'expense' ? 'active expense' : ''}`}
-          onClick={() => handleTypeChange('expense')}
-          type="button"
-        >
-          Khoản Chi
-        </button>
-        <button 
-          className={`toggle-btn ${type === 'income' ? 'active income' : ''}`}
-          onClick={() => handleTypeChange('income')}
-          type="button"
-        >
-          Khoản Thu
-        </button>
-      </div>
-
-      {error && (
-        <div className="error-message mb-4">
-          <AlertCircle size={18} />
-          <span>{error}</span>
-        </div>
-      )}
-
-      <form onSubmit={handleSubmit} className="card form-card">
-        <div className="form-group">
-          <label className="form-label">Số tiền (đ) *</label>
-          <input 
-            type="text" 
-            className="form-input amount-input" 
-            placeholder="0" 
-            value={amount}
-            onChange={(e) => setAmount(formatInput(e.target.value))}
-            autoFocus 
-          />
+    <div className="screen no-nav">
+      <form onSubmit={handleSubmit} className="tx-form">
+        <div className="segmented" role="group" aria-label="Loại giao dịch">
+          <button type="button" aria-pressed={type === 'expense'} onClick={() => handleTypeChange('expense')}>Khoản chi</button>
+          <button type="button" aria-pressed={type === 'income'} onClick={() => handleTypeChange('income')}>Khoản thu</button>
         </div>
 
-        <div className="form-group">
-          <div className="flex-between mb-2">
-            <label className="form-label" style={{marginBottom: 0}}>Danh mục *</label>
-            <Link to="/categories" className="text-link" style={{fontSize: '12px'}}>Quản lý</Link>
-          </div>
-          <select 
-            className="form-select" 
-            value={categoryId}
-            onChange={(e) => handleCategoryChange(e.target.value)}
-          >
-            <option value="" disabled>Chọn danh mục...</option>
-            {categories.filter(c => c.type === type).map(cat => (
-              <option key={cat.id} value={cat.id}>{cat.label}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className="form-group">
-          <label className="form-label">Người chi/thu</label>
-          <div className="radio-group">
-            <label className={`radio-pill ${paidBy === 'me' ? 'active' : ''}`}>
-              <input type="radio" name="paidBy" value="me" checked={paidBy === 'me'} onChange={() => setPaidBy('me')} />
-              Tôi
-            </label>
-            <label className={`radio-pill ${paidBy === 'partner' ? 'active' : ''}`}>
-              <input type="radio" name="paidBy" value="partner" checked={paidBy === 'partner'} onChange={() => setPaidBy('partner')} />
-              Vợ/Chồng
-            </label>
-            <label className={`radio-pill ${paidBy === 'shared' ? 'active' : ''}`}>
-              <input type="radio" name="paidBy" value="shared" checked={paidBy === 'shared'} onChange={() => setPaidBy('shared')} />
-              Quỹ chung
-            </label>
+        <div className="amount-field">
+          <label htmlFor="amount">Số tiền</label>
+          <div className="amount-row">
+            <input
+              id="amount" type="text" inputMode="numeric" autoComplete="off" placeholder="0" autoFocus
+              value={amount} onChange={(e) => {
+                setAmount(formatInput(e.target.value));
+                setError('');
+              }}
+            />
+            <span aria-hidden="true">đ</span>
           </div>
         </div>
 
-        <div className="form-group">
-          <label className="form-label">Ngày giao dịch *</label>
-          <input 
-            type="date" 
-            className="form-input" 
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
+        <fieldset className="field">
+          <legend className="sr-only">Danh mục</legend>
+          <div className="category-head">
+            <span className="field-label" aria-hidden="true">Danh mục</span>
+            <Link to="/categories" className="text-link">Quản lý</Link>
+          </div>
+          <div className="category-choices">
+            {categories.filter(c => c.type === type).map(cat => {
+              const selected = String(cat.id) === String(categoryId);
+              return (
+                <button key={cat.id} type="button" className="category-choice" aria-pressed={selected} onClick={() => handleCategoryChange(String(cat.id))}>
+                  <span className="emoji-tile" style={{ '--tile': cat.color }} aria-hidden="true">{cat.icon || '📦'}</span>
+                  <span className="category-name">{cat.label}</span>
+                  {selected && <Check size={14} className="choice-check" />}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        <div className="field">
+          <label className="field-label" htmlFor="note">Ghi chú (không bắt buộc)</label>
+          <input id="note" type="text" className="input" placeholder="Ví dụ: ăn trưa, tiền điện" value={title} onChange={(e) => handleTitleChange(e.target.value)} />
         </div>
 
-        <div className="form-group mb-6">
-          <label className="form-label">Ghi chú (Tùy chọn)</label>
-          <textarea 
-            className="form-input" 
-            rows="2" 
-            placeholder="Mô tả thêm..." 
-            style={{resize: 'none'}}
-            value={title}
-            onChange={(e) => {
-              const val = e.target.value;
-              setTitle(val);
-              // Auto-detect category from keywords
-              if (!categoryId) {
-                const words = val.toLowerCase().split(' ');
-                for (const word of words) {
-                  if (keywordMap[word]) {
-                    handleCategoryChange(keywordMap[word]);
-                    break;
-                  }
-                }
-              }
-            }}
-          ></textarea>
+        <div className="form-pair">
+          <fieldset className="field">
+            <legend className="field-label">{type === 'expense' ? 'Người chi' : 'Người thu'}</legend>
+            <div className="segmented">
+              {PAYERS.map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={paidBy === value} onClick={() => setPaidBy(value)}>{label}</button>
+              ))}
+            </div>
+          </fieldset>
+          <div className="field">
+            <label className="field-label" htmlFor="date">Ngày</label>
+            <input id="date" type="date" className="input" value={date} required onChange={(e) => setDate(e.target.value)} />
+          </div>
         </div>
 
         {type === 'expense' && (
-          <div className="split-bill-section mb-6">
-            <div className="flex-between mb-4">
-              <label className="form-label" style={{marginBottom: 0}}>Chia tiền cho bạn bè</label>
-              <div 
-                className={`toggle-switch ${isSplit ? 'active' : ''}`}
-                onClick={() => setIsSplit(!isSplit)}
-              >
-                <div className="switch-handle"></div>
-              </div>
-            </div>
+          <section className="split-section">
+            <button type="button" role="switch" aria-checked={isSplit} className="switch-row" onClick={() => setIsSplit(!isSplit)}>
+              <span><strong>Chia tiền hoặc cho vay</strong><small>Ghi lại phần người khác nợ bạn</small></span>
+              <span className="switch" aria-hidden="true" />
+            </button>
 
             {isSplit && (
-              <div className="split-details animate-fadeIn">
-                <div className="add-person-row mb-4">
-                  <input 
-                    type="text" 
-                    placeholder="Tên người nợ..." 
-                    value={newPersonName}
-                    onChange={(e) => setNewPersonName(e.target.value)}
-                    onKeyPress={(e) => e.key === 'Enter' && (e.preventDefault(), addPerson())}
+              <div className="split-details">
+                <label className="field-label" htmlFor="person">Người nợ</label>
+                <div className="add-person">
+                  <input
+                    id="person" type="text" className="input" placeholder="Nhập tên"
+                    value={newPersonName} onChange={(e) => setNewPersonName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addPerson();
+                      }
+                    }}
                   />
-                  <button type="button" onClick={addPerson} className="btn-add-person">Thêm</button>
-                </div>
-
-                <div className="participants-selector mb-4">
-                  <p className="text-muted mb-2" style={{fontSize: '13px'}}>Bao gồm trong chia đều:</p>
-                  <div className="flex-row gap-2">
-                    <label className={`participant-chip ${includeMe ? 'active' : ''}`}>
-                      <input type="checkbox" checked={includeMe} onChange={() => setIncludeMe(!includeMe)} />
-                      Tôi
-                    </label>
-                    <label className={`participant-chip ${includeWife ? 'active' : ''}`}>
-                      <input type="checkbox" checked={includeWife} onChange={() => setIncludeWife(!includeWife)} />
-                      Vợ
-                    </label>
-                    <label className={`participant-chip ${includeHusband ? 'active' : ''}`}>
-                      <input type="checkbox" checked={includeHusband} onChange={() => setIncludeHusband(!includeHusband)} />
-                      Chồng
-                    </label>
-                  </div>
+                  <button type="button" className="btn btn-secondary" onClick={addPerson}>Thêm</button>
                 </div>
 
                 {splitPeople.length > 0 && (
                   <>
-                    <div className="split-list mb-4">
+                    <ul className="split-list">
                       {splitPeople.map((person, index) => (
-                        <div key={index} className="split-item mb-2">
+                        <li key={index}>
                           <span>{person.name}</span>
-                          <div className="split-input-wrapper">
-                            <input 
-                              type="text" 
-                              placeholder="Số tiền..." 
-                              value={person.amount}
-                              onChange={(e) => updateSplitAmount(index, e.target.value)}
-                            />
-                            <X size={16} onClick={() => removePerson(index)} className="remove-icon" />
-                          </div>
-                        </div>
+                          <input
+                            type="text" inputMode="numeric" className="input" placeholder="Số tiền" aria-label={`Số tiền ${person.name} nợ`}
+                            value={person.amount} onChange={(e) => updateSplitAmount(index, e.target.value)}
+                          />
+                          <button type="button" className="icon-btn danger" onClick={() => removePerson(index)} aria-label={`Bỏ ${person.name}`}><X size={18} /></button>
+                        </li>
                       ))}
+                    </ul>
+
+                    <p className="field-label">Chia đều, tính thêm phần của</p>
+                    <div className="chips">
+                      {[['Tôi', includeMe, setIncludeMe], ['Vợ', includeWife, setIncludeWife], ['Chồng', includeHusband, setIncludeHusband]].map(([label, on, set]) => (
+                        <button key={label} type="button" className="chip" aria-pressed={on} onClick={() => set(!on)}>
+                          {on && <Check size={14} />}{label}
+                        </button>
+                      ))}
+                      <button type="button" className="btn btn-secondary" onClick={autoSplit} disabled={!getRawAmount(amount)}>Chia đều</button>
                     </div>
-                    <button type="button" onClick={autoSplit} className="btn-secondary w-full mb-4">Chia đều tất cả</button>
                   </>
                 )}
               </div>
             )}
-          </div>
+          </section>
         )}
 
-        <button type="submit" className="btn-primary">
-          {isEdit ? 'Cập nhật giao dịch' : 'Lưu giao dịch'}
-        </button>
+        <div className="form-footer">
+          {error && <div className="form-error" role="alert"><AlertCircle size={18} />{error}</div>}
+          <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={saving}>
+            {saving ? 'Đang lưu...' : isEdit ? 'Lưu thay đổi' : 'Lưu giao dịch'}
+          </button>
+        </div>
       </form>
     </div>
   );

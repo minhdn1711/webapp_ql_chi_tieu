@@ -1,241 +1,59 @@
-.type-toggle {
-  display: flex;
-  background: var(--card-bg);
-  border-radius: var(--radius-lg);
-  padding: 4px;
-  box-shadow: var(--shadow-sm);
-  border: 1px solid var(--border-color);
+.tx-form { max-width: 640px; }
+.amount-field { padding: 24px 0 20px; }
+.amount-field label { font-size: 14px; font-weight: 600; }
+.amount-row { display: flex; align-items: baseline; gap: 8px; border-bottom: 2px solid var(--border-color); }
+.amount-row:focus-within { border-color: var(--primary-green); }
+.amount-row input {
+  flex: 1; min-width: 0; width: 100%; padding: 4px 0; border: 0; outline: 0; background: transparent;
+  font-size: 38px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
+}
+.amount-row input::placeholder { color: #A9A49E; }
+.amount-row span { font-size: 22px; font-weight: 600; color: var(--text-muted); }
+
+.category-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.category-head .field-label { margin: 0; }
+.category-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
+.category-choice {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  min-width: 0; padding: 10px 4px; border: 1px solid var(--border-color); border-radius: var(--radius-md);
+  background: var(--card-bg); font-size: 13px; line-height: 1.3;
+}
+.category-choice:hover { border-color: var(--border-strong); }
+.category-choice[aria-pressed='true'] { border-color: var(--primary-green); box-shadow: inset 0 0 0 1px var(--primary-green); background: var(--primary-soft); font-weight: 600; }
+.category-name { max-width: 100%; overflow-wrap: anywhere; }
+.choice-check { position: absolute; top: 6px; right: 6px; color: var(--primary-green); }
+
+.split-section { margin-bottom: 24px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: var(--card-bg); }
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 64px; padding: 12px 16px; border: 0; border-radius: var(--radius-md); background: none; text-align: left; }
+.switch-row strong, .switch-row small { display: block; }
+.switch-row strong { font-size: 15px; font-weight: 600; }
+.switch-row small { font-size: 13px; color: var(--text-muted); }
+.switch { position: relative; flex-shrink: 0; width: 46px; height: 28px; border-radius: 14px; background: var(--border-strong); transition: background-color 0.15s; }
+.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+[aria-checked='true'] > .switch { background: var(--primary-green); }
+[aria-checked='true'] > .switch::after { transform: translateX(18px); }
+.split-details { padding: 4px 16px 16px; }
+.add-person { display: flex; gap: 8px; }
+.split-list { list-style: none; margin: 12px 0 16px; }
+.split-list li { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.split-list li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.split-list .input { width: 140px; text-align: right; font-variant-numeric: tabular-nums; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 8px 16px; border: 1px solid var(--border-color); border-radius: 22px; background: var(--card-bg); font-size: 14px; font-weight: 500; }
+.chip[aria-pressed='true'] { border-color: var(--primary-green); background: var(--primary-soft); color: var(--primary-green); }
+.chips .btn { margin-left: auto; }
+
+/* Nút lưu luôn nằm trong tầm tay */
+.form-footer {
+  position: sticky; bottom: 0; z-index: 10;
+  margin: 0 -20px; padding: 12px 20px calc(16px + var(--safe-bottom));
+  background: var(--bg-off-white); border-top: 1px solid var(--border-color);
 }
 
-.toggle-btn {
-  flex: 1;
-  padding: 12px;
-  border-radius: var(--radius-md);
-  font-weight: 600;
-  font-size: 15px;
-  color: var(--text-muted);
-  transition: all 0.2s;
-  border: none;
-  background: transparent;
+@media (min-width: 640px) {
+  .form-pair { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+  .form-pair .input { min-height: 52px; }
 }
-
-.toggle-btn.active {
-  color: white;
-  box-shadow: var(--shadow-sm);
-}
-
-.toggle-btn.active.expense {
-  background-color: var(--accent-pink);
-}
-
-.toggle-btn.active.income {
-  background-color: var(--primary-green);
-}
-
-.form-card {
-  padding: 24px;
-}
-
-.amount-input {
-  font-size: 32px;
-  font-weight: 700;
-  color: var(--primary-green);
-  padding: 16px;
-  text-align: right;
-}
-
-.amount-input::placeholder {
-  color: var(--border-color);
-}
-
-.radio-group {
-  display: flex;
-  gap: 8px;
-}
-
-.radio-pill {
-  flex: 1;
-  text-align: center;
-  padding: 12px 8px;
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.radio-pill input[type="radio"] {
-  display: none;
-}
-
-.radio-pill.active {
-  background-color: var(--light-pink);
-  color: var(--primary-green);
-  border-color: var(--accent-pink);
-  font-weight: 600;
-}
-
-.error-message {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background-color: #ffebee;
-  color: #c62828;
-  padding: 12px 16px;
-  border-radius: 12px;
-  font-size: 14px;
-  font-weight: 500;
-  animation: fadeIn 0.3s ease-out;
-}
-
-/* Split Bill Styles */
-.toggle-switch {
-  width: 50px;
-  height: 26px;
-  background: var(--border-color);
-  border-radius: 13px;
-  position: relative;
-  cursor: pointer;
-  transition: background 0.3s;
-}
-
-.toggle-switch.active {
-  background: var(--primary-green);
-}
-
-.switch-handle {
-  width: 22px;
-  height: 22px;
-  background: white;
-  border-radius: 50%;
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  transition: transform 0.3s;
-}
-
-.toggle-switch.active .switch-handle {
-  transform: translateX(24px);
-}
-
-.add-person-row {
-  display: flex;
-  gap: 10px;
-}
-
-.add-person-row input {
-  flex: 1;
-  padding: 10px;
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
-  font-family: inherit;
-}
-
-.btn-add-person {
-  background: var(--primary-green);
-  color: white;
-  border: none;
-  border-radius: 10px;
-  padding: 0 16px;
-  font-weight: 600;
-}
-
-.split-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: var(--bg-off-white);
-  padding: 10px 14px;
-  border-radius: 12px;
-}
-
-.split-item span {
-  font-weight: 600;
-  font-size: 14px;
-}
-
-.split-input-wrapper {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.split-input-wrapper input {
-  width: 100px;
-  border: none;
-  background: transparent;
-  text-align: right;
-  font-weight: 700;
-  color: var(--primary-green);
-  font-size: 14px;
-}
-
-.split-input-wrapper input:focus {
-  outline: none;
-}
-
-.remove-icon {
-  color: var(--accent-pink);
-  cursor: pointer;
-}
-
-.btn-secondary {
-  background: var(--bg-off-white);
-  color: var(--text-dark);
-  border: 1px solid var(--border-color);
-  border-radius: 10px;
-  padding: 10px;
-  font-weight: 600;
-  font-size: 13px;
-  cursor: pointer;
-  margin-top: 8px;
-}
-
-.participants-selector .flex-row {
-  flex-wrap: wrap;
-}
-
-.participant-chip {
-  padding: 8px 16px;
-  background: var(--bg-off-white);
-  border: 1px solid var(--border-color);
-  border-radius: 20px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: all 0.2s;
-  user-select: none;
-}
-
-.participant-chip input {
-  display: none;
-}
-
-.participant-chip.active {
-  background: var(--primary-green);
-  color: white;
-  border-color: var(--primary-green);
-  box-shadow: 0 4px 10px rgba(16, 185, 129, 0.2);
-}
-
-.participant-chip:hover:not(.active) {
-  border-color: var(--primary-green);
-  color: var(--primary-green);
-}
-
-.btn-secondary:hover {
-  background: var(--border-color);
-}
-
-.w-full { width: 100%; }
-.animate-fadeIn {
-  animation: fadeIn 0.3s ease-out;
-}
-
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: translateY(0); }
+@media (min-width: 960px) {
+  .form-footer { position: static; margin: 0; padding: 0; border: 0; }
 }

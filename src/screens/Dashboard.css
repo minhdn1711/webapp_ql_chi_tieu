@@ -1,246 +1,44 @@
-.balance-card {
-  background: var(--primary-green);
-  color: white;
-  border: none;
-  box-shadow: 0 8px 24px rgba(48, 107, 88, 0.3);
-  position: relative;
-  overflow: hidden;
-}
+.dashboard, .dash-main, .dash-side { display: flex; flex-direction: column; gap: 16px; }
+.dash-main, .dash-side { min-width: 0; }
 
-.balance-card::after {
-  content: '';
-  position: absolute;
-  top: -20px;
-  right: -20px;
-  width: 100px;
-  height: 100px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.1);
-}
+.balance-card h2 { font-size: 14px; font-weight: 500; color: var(--text-muted); }
+.balance-amount { font-size: clamp(28px, 9vw, 38px); font-weight: 700; line-height: 1.25; letter-spacing: -0.02em; }
+.month-flow { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.month-flow > div { min-width: 0; padding: 12px; border-radius: var(--radius-md); background: var(--bg-off-white); }
+.month-flow dt { font-size: 13px; color: var(--text-muted); }
+.month-flow dd { font-size: clamp(14px, 4.2vw, 17px); font-weight: 600; }
+.lent-note { margin-top: 12px; font-size: 13px; color: var(--text-muted); }
 
-.text-white-muted {
-  color: rgba(255, 255, 255, 0.7);
+.balance-details { margin: 12px 0 -12px; }
+.balance-details summary {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 44px;
+  color: var(--primary-green); font-size: 14px; font-weight: 600; cursor: pointer; list-style: none;
 }
+.balance-details summary::-webkit-details-marker { display: none; }
+.balance-details[open] summary svg { transform: rotate(90deg); }
+.balance-details dl { padding-bottom: 12px; }
+.balance-details dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 14px; }
+.balance-details dt { color: var(--text-muted); }
 
-.balance-amount {
-  font-size: 32px;
-  font-weight: 700;
-  margin-top: 4px;
-  color: white;
-}
+.spend-list, .payer-list { list-style: none; display: flex; flex-direction: column; gap: 16px; }
+.spend-list li { display: flex; align-items: center; gap: 12px; }
+.spend-body { flex: 1; min-width: 0; }
+.spend-line { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; font-size: 14px; }
+.spend-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.spend-line > .money { font-weight: 600; }
+.spend-line > .spend-percent { width: 42px; text-align: right; font-weight: 400; color: var(--text-muted); }
+.payer-list .text-muted { margin-top: 4px; }
 
-.income-expense {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  font-weight: 500;
-}
+.debt-link { display: flex; align-items: center; justify-content: space-between; text-decoration: none; }
+.debt-link:hover { border-color: var(--primary-green); }
+.debt-link-label, .debt-link-amount { display: block; }
+.debt-link-label { font-size: 14px; color: var(--text-muted); }
+.debt-link-amount { font-size: 20px; font-weight: 700; color: var(--primary-green); }
+.gold-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.gold-card p { font-weight: 600; color: #8A5A1C; text-align: right; overflow-wrap: anywhere; }
 
-.chart-placeholder {
-  height: 180px;
-  display: flex;
-  align-items: flex-end;
-  padding-top: 20px;
-}
-
-.chart-bars {
-  display: flex;
-  justify-content: space-around;
-  width: 100%;
-  height: 100%;
-  align-items: flex-end;
-}
-
-.bar-group {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  width: 40px;
-  height: 100%;
-  justify-content: flex-end;
-}
-
-.bar {
-  width: 24px;
-  border-radius: 6px;
-  transition: height 1s ease-out;
-}
-
-.bar-label {
-  font-size: 11px;
-  color: var(--text-muted);
-  font-weight: 500;
-  text-align: center;
-}
-
-.view-all {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  font-size: 13px;
-  color: var(--accent-pink);
-  text-decoration: none;
-  font-weight: 500;
-}
-
-.goal-item {
-  padding: 12px 0;
-}
-
-.goal-icon {
-  font-size: 20px;
-  background: var(--bg-off-white);
-  width: 36px;
-  height: 36px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 10px;
-}
-
-.gap-2 {
-  gap: 8px;
-}
-
-.font-medium {
-  font-weight: 500;
-}
-
-.font-semibold {
-  font-weight: 600;
-}
-
-.text-primary {
-  color: var(--primary-green);
-}
-
-.progress-bar-bg {
-  width: 100%;
-  height: 8px;
-  background: var(--bg-off-white);
-  border-radius: 4px;
-  overflow: hidden;
-  margin-top: 4px;
-}
-
-.progress-bar-fill {
-  height: 100%;
-  background: var(--primary-green);
-  border-radius: 4px;
-  transition: width 1s ease-in-out;
-}
-
-.progress-bar-bg.mini {
-  height: 6px;
-}
-
-.payer-analysis h3 {
-  font-size: 16px;
-  color: var(--text-dark);
-}
-
-.payer-list {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.payer-item {
-  width: 100%;
-}
-
-.payer-label {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-muted);
-}
-
-.payer-amount {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-dark);
-}
-
-.receivable-note {
-  font-size: 11px;
-  background: rgba(255, 255, 255, 0.15);
-  padding: 4px 10px;
-  border-radius: 6px;
-  display: inline-block;
-  color: rgba(255, 255, 255, 0.9);
-  margin-top: 8px;
-}
-
-.receivable-note strong {
-  color: #fff;
-  font-weight: 700;
-}
-
-.asset-card {
-  background: white;
-}
-
-.asset-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-
-.asset-item {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.asset-label {
-  font-size: 12px;
-  color: var(--text-muted);
-  font-weight: 500;
-}
-
-.asset-value {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-dark);
-}
-
-.asset-input {
-  border: 1px solid var(--border-color);
-  padding: 6px 10px;
-  border-radius: 8px;
-  font-size: 14px;
-  width: 100%;
-  outline: none;
-}
-
-.asset-input:focus {
-  border-color: var(--primary-green);
-}
-
-.font-bold {
-  font-weight: 700;
-}
-
-.balance-breakdown {
-  background: rgba(0, 0, 0, 0.1);
-  padding: 12px;
-  border-radius: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-
-.breakdown-item {
-  display: flex;
-  justify-content: space-between;
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.85);
-}
-
-.breakdown-item span:last-child {
-  font-weight: 600;
-  color: white;
+@media (min-width: 960px) {
+  .dashboard { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); align-items: start; gap: 20px; }
+  .dash-main, .dash-side { gap: 20px; }
+  .dashboard .card { padding: 24px; }
 }

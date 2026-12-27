@@ -44,3 +44,20 @@ export const formatInput = (val) => {
   if (isNaN(num)) return '';
   return num.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
 };
+
+
+const WEEKDAYS = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
+
+/** 'YYYY-MM-DD' -> 'DD/MM/YYYY' */
+export const formatDate = (dateStr) => {
+  const [y, m, d] = (dateStr || '').split('-');
+  return d ? `${d}/${m}/${y}` : dateStr;
+};
+
+/** 'YYYY-MM-DD' -> 'Hôm nay, 27/12/2026' hoặc 'Thứ hai, 21/12/2026' */
+export const formatDayHeading = (dateStr) => {
+  if (dateStr === getToday()) return `Hôm nay, ${formatDate(dateStr)}`;
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const weekday = WEEKDAYS[new Date(y, m - 1, d).getDay()];
+  return weekday ? `${weekday}, ${formatDate(dateStr)}` : dateStr;
+};
