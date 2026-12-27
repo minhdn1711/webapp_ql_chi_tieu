@@ -28,6 +28,12 @@
 .spend-line > .money { font-weight: 600; }
 .spend-line > .spend-percent { width: 42px; text-align: right; font-weight: 400; color: var(--text-muted); }
 
+.debt-link { display: flex; align-items: center; justify-content: space-between; text-decoration: none; }
+.debt-link:hover { border-color: var(--primary-green); }
+.debt-link-label, .debt-link-amount { display: block; }
+.debt-link-label { font-size: 14px; color: var(--text-muted); }
+.debt-link-amount { font-size: 20px; font-weight: 700; color: var(--primary-green); }
+
 @media (min-width: 960px) {
   .dashboard { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); align-items: start; gap: 20px; }
   .dash-main, .dash-side { gap: 20px; }

@@ -28,8 +28,8 @@ const Dashboard = ({ onEditInitialBalance }) => {
 
   useEffect(() => {
     // Chờ đủ mọi nguồn rồi mới hiện số dư; thiếu một nguồn thì số dư sẽ sai
-    Promise.all([fetchJson('/api/goals'), fetchJson('/api/settings')])
-      .then(([goals, settings]) => setData({ goals, settings }))
+    Promise.all([fetchJson('/api/goals'), fetchJson('/api/debts'), fetchJson('/api/settings')])
+      .then(([goals, debts, settings]) => setData({ goals, debts, settings }))
       .catch(err => {
         console.error('Lỗi tải tổng quan:', err);
         setDataError(true);
@@ -67,7 +67,7 @@ const Dashboard = ({ onEditInitialBalance }) => {
     return <div className="screen"><LoadingState blocks={[210, 260, 220]} /></div>;
   }
 
-  const { goals, settings } = data;
+  const { goals, debts, settings } = data;
   const totalIncome = sumBy(monthTransactions.filter(t => t.type === 'income'), t => t.amount);
   const totalExpense = sumBy(monthExpenses, t => t.amount);
 
@@ -77,6 +77,8 @@ const Dashboard = ({ onEditInitialBalance }) => {
   const initialBalance = getRawAmount(settings.initial_balance);
   // totalSaved chỉ còn ở dữ liệu cũ (quỹ tiết kiệm đã bỏ khỏi giao diện), vẫn trừ để số dư không đổi
   const actualBalance = initialBalance + historyIncome - historyExpense - totalSaved;
+
+  const totalDebt = sumBy(debts.filter(d => d.is_paid === 0), d => (d.amount || 0) - (d.paid_amount || 0));
 
   const recent = [...transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   const monthNumber = Number(month.slice(5));
@@ -112,6 +114,16 @@ const Dashboard = ({ onEditInitialBalance }) => {
           <Link to="/add" className="btn btn-primary btn-lg"><Minus size={18} /> Ghi khoản chi</Link>
           <Link to="/add?type=income" className="btn btn-secondary btn-lg"><Plus size={18} /> Ghi khoản thu</Link>
         </div>
+
+        {totalDebt > 0 && (
+          <Link to="/debts" className="card debt-link">
+            <span>
+              <span className="debt-link-label">Mọi người còn nợ bạn</span>
+              <span className="debt-link-amount money">{formatCurrency(totalDebt)} đ</span>
+            </span>
+            <ChevronRight size={20} />
+          </Link>
+        )}
 
         <section className="card" aria-labelledby="recent-title">
           <div className="card-head">

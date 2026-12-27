@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useTransactions } from '../hooks/useTransactions';
-import { AlertCircle, Check } from 'lucide-react';
+import { AlertCircle, Check, X } from 'lucide-react';
 import { formatInput, getRawAmount, getToday } from '../utils/format';
 import { useToast } from '../context/ToastContext';
 import { useCategories } from '../context/CategoryContext';
@@ -19,8 +19,8 @@ const AddTransaction = ({ isEdit = false }) => {
   const [type, setType] = useState(searchParams.get('type') === 'income' ? 'income' : 'expense');
   const [amount, setAmount] = useState('');
   const [categoryId, setCategoryId] = useState('');
-  // Người chi và phần chia tiền của giao dịch cũ không còn hiện, nhưng được giữ nguyên khi lưu
-  const [hiddenFields, setHiddenFields] = useState({ by: 'shared', splits: null });
+  // Không còn hiện trên giao diện, chỉ giữ nguyên giá trị của giao dịch cũ khi lưu
+  const [paidBy, setPaidBy] = useState('shared');
   const [date, setDate] = useState(getToday());
   const [title, setTitle] = useState('');
 
@@ -32,6 +32,16 @@ const AddTransaction = ({ isEdit = false }) => {
     'vay': '5', 'mượn': '5', 'nợ': '5',
     'áo': '6', 'quần': '6', 'giày': '6', 'shopee': '6', 'lazada': '6', 'tiki': '6'
   };
+  
+  // Split bill states
+  const [isSplit, setIsSplit] = useState(false);
+  const [splitPeople, setSplitPeople] = useState([]);
+  const [newPersonName, setNewPersonName] = useState('');
+  
+  // Participants to include in equal split
+  const [includeMe, setIncludeMe] = useState(true);
+  const [includeWife, setIncludeWife] = useState(false);
+  const [includeHusband, setIncludeHusband] = useState(false);
   
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(isEdit);
@@ -49,9 +59,17 @@ const AddTransaction = ({ isEdit = false }) => {
           setType(data.type);
           setAmount(formatInput(data.amount));
           setCategoryId(data.categoryId);
-          setHiddenFields({ by: data.by, splits: data.splits?.length > 0 ? data.splits : null });
+          setPaidBy(data.by);
           setDate(data.date);
           setTitle(data.title);
+          if (data.splits && data.splits.length > 0) {
+            setIsSplit(true);
+            setSplitPeople(data.splits.map(p => ({ 
+              id: p.id,
+              name: p.name, 
+              amount: formatInput(p.amount) 
+            })));
+          }
           setIsLoading(false);
         })
         .catch(() => {
@@ -61,9 +79,47 @@ const AddTransaction = ({ isEdit = false }) => {
     }
   }, [isEdit, id, navigate, addToast]);
 
+  // Handle category change with auto-detection for loans
   const handleCategoryChange = (val) => {
+    if (val === null || val === undefined) return;
     setCategoryId(val);
     setError('');
+    const selectedCat = (categories || []).find(c => c.id && c.id.toString() === val.toString());
+    if (selectedCat && selectedCat.label === 'Cho vay') {
+      setIsSplit(true);
+      setIncludeMe(false);
+      setIncludeWife(false);
+      setIncludeHusband(false);
+    }
+  };
+
+  const addPerson = () => {
+    if (newPersonName.trim()) {
+      setSplitPeople([...splitPeople, { name: newPersonName.trim(), amount: '' }]);
+      setNewPersonName('');
+    }
+  };
+
+  const removePerson = (index) => {
+    setSplitPeople(splitPeople.filter((_, i) => i !== index));
+  };
+
+  const updateSplitAmount = (index, val) => {
+    const newPeople = [...splitPeople];
+    newPeople[index].amount = formatInput(val);
+    setSplitPeople(newPeople);
+  };
+
+  const autoSplit = () => {
+    const rawAmt = getRawAmount(amount);
+    if (!rawAmt) return;
+    
+    const participantsCount = (includeMe ? 1 : 0) + (includeWife ? 1 : 0) + (includeHusband ? 1 : 0) + splitPeople.length;
+    if (participantsCount === 0) return;
+
+    const splitAmount = Math.floor(rawAmt / participantsCount);
+    const newPeople = splitPeople.map(p => ({ ...p, amount: formatInput(splitAmount) }));
+    setSplitPeople(newPeople);
   };
 
   const handleSubmit = (e) => {
@@ -75,6 +131,14 @@ const AddTransaction = ({ isEdit = false }) => {
     if (!rawAmount || isNaN(rawAmount) || rawAmount <= 0) {
       setError('Vui lòng nhập số tiền hợp lệ lớn hơn 0.');
       return;
+    }
+
+    if (isSplit) {
+      const totalSplit = splitPeople.reduce((sum, p) => sum + getRawAmount(p.amount), 0);
+      if (totalSplit > rawAmount) {
+        setError('Tổng số tiền chia sẻ cho người khác không được lớn hơn tổng số tiền chi.');
+        return;
+      }
     }
 
     if (!categoryId) {
@@ -96,7 +160,12 @@ const AddTransaction = ({ isEdit = false }) => {
       amount: rawAmount,
       type,
       categoryId,
-      ...hiddenFields
+      by: paidBy,
+      splits: isSplit ? splitPeople.map(p => ({ 
+        id: p.id,
+        name: p.name, 
+        amount: getRawAmount(p.amount) 
+      })) : null
     };
 
     const handleSave = async () => {
@@ -189,6 +258,61 @@ const AddTransaction = ({ isEdit = false }) => {
           <label className="field-label" htmlFor="date">Ngày</label>
           <input id="date" type="date" className="input" value={date} required onChange={(e) => setDate(e.target.value)} />
         </div>
+
+        {type === 'expense' && (
+          <section className="split-section">
+            <button type="button" role="switch" aria-checked={isSplit} className="switch-row" onClick={() => setIsSplit(!isSplit)}>
+              <span><strong>Chia tiền hoặc cho vay</strong><small>Ghi lại phần người khác nợ bạn</small></span>
+              <span className="switch" aria-hidden="true" />
+            </button>
+
+            {isSplit && (
+              <div className="split-details">
+                <label className="field-label" htmlFor="person">Người nợ</label>
+                <div className="add-person">
+                  <input
+                    id="person" type="text" className="input" placeholder="Nhập tên"
+                    value={newPersonName} onChange={(e) => setNewPersonName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addPerson();
+                      }
+                    }}
+                  />
+                  <button type="button" className="btn btn-secondary" onClick={addPerson}>Thêm</button>
+                </div>
+
+                {splitPeople.length > 0 && (
+                  <>
+                    <ul className="split-list">
+                      {splitPeople.map((person, index) => (
+                        <li key={index}>
+                          <span>{person.name}</span>
+                          <input
+                            type="text" inputMode="numeric" className="input" placeholder="Số tiền" aria-label={`Số tiền ${person.name} nợ`}
+                            value={person.amount} onChange={(e) => updateSplitAmount(index, e.target.value)}
+                          />
+                          <button type="button" className="icon-btn danger" onClick={() => removePerson(index)} aria-label={`Bỏ ${person.name}`}><X size={18} /></button>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <p className="field-label">Chia đều, tính thêm phần của</p>
+                    <div className="chips">
+                      {[['Tôi', includeMe, setIncludeMe], ['Vợ', includeWife, setIncludeWife], ['Chồng', includeHusband, setIncludeHusband]].map(([label, on, set]) => (
+                        <button key={label} type="button" className="chip" aria-pressed={on} onClick={() => set(!on)}>
+                          {on && <Check size={14} />}{label}
+                        </button>
+                      ))}
+                      <button type="button" className="btn btn-secondary" onClick={autoSplit} disabled={!getRawAmount(amount)}>Chia đều</button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </section>
+        )}
 
         <div className="form-footer">
           {error && <div className="form-error" role="alert"><AlertCircle size={18} />{error}</div>}

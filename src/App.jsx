@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, NavLink, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Home, List, Plus, Tags } from 'lucide-react';
+import { ArrowLeft, Home, List, Plus, Tags, Wallet } from 'lucide-react';
 import Dashboard from './screens/Dashboard';
 import AddTransaction from './screens/AddTransaction';
 import Transactions from './screens/Transactions';
+import Debts from './screens/Debts';
 import CategoryManagement from './screens/CategoryManagement';
 import LockScreen from './screens/LockScreen';
 import SettingsModal from './components/SettingsModal';
@@ -24,7 +25,6 @@ const Avatar = ({ src }) => (
 );
 
 const navClass = ({ isActive }) => `nav-item ${isActive ? 'active' : ''}`;
-const wideNavClass = (state) => `${navClass(state)} nav-wide`;
 
 // Thanh dưới ở điện thoại, menu bên trái ở máy tính (xem App.css)
 const AppNav = ({ profile, onOpenSettings }) => {
@@ -35,11 +35,12 @@ const AppNav = ({ profile, onOpenSettings }) => {
     <nav className={`app-nav ${isForm ? 'is-hidden' : ''}`} aria-label="Điều hướng chính">
       <span className="nav-brand">Chi tiêu gia đình</span>
       <NavLink to="/" className={navClass} end><Home size={22} /><span>Tổng quan</span></NavLink>
+      <NavLink to="/transactions" className={navClass}><List size={22} /><span>Giao dịch</span></NavLink>
       <Link to="/add" className="nav-add" aria-label="Thêm giao dịch">
         <Plus size={26} /><span className="nav-add-label">Thêm giao dịch</span>
       </Link>
-      <NavLink to="/transactions" className={navClass}><List size={22} /><span>Giao dịch</span></NavLink>
-      <NavLink to="/categories" className={wideNavClass}><Tags size={22} /><span>Danh mục</span></NavLink>
+      <NavLink to="/debts" className={navClass}><Wallet size={22} /><span>Nợ cần thu</span></NavLink>
+      <NavLink to="/categories" className={navClass}><Tags size={22} /><span>Danh mục</span></NavLink>
       <button type="button" className="sidebar-profile" onClick={onOpenSettings}>
         <Avatar src={profile.avatar} />
         <span><strong>{profile.username}</strong><small>Cài đặt</small></span>
@@ -52,6 +53,7 @@ const TITLES = {
   '/': 'Tổng quan',
   '/add': 'Thêm giao dịch',
   '/transactions': 'Giao dịch',
+  '/debts': 'Nợ cần thu',
   '/categories': 'Danh mục'
 };
 
@@ -124,6 +126,7 @@ function App() {
               <Route path="/add" element={<AddTransaction key="add" />} />
               <Route path="/edit/:id" element={<AddTransaction key="edit" isEdit={true} />} />
               <Route path="/transactions" element={<Transactions />} />
+              <Route path="/debts" element={<Debts />} />
               <Route path="/categories" element={<CategoryManagement />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

@@ -116,7 +116,7 @@ const SettingsModal = ({ onClose, currentProfile, onProfileUpdate, onBalanceUpda
       <ConfirmModal
         isOpen
         title="Xóa toàn bộ dữ liệu?"
-        message="Mọi khoản thu chi, cùng khoản nợ và quỹ tiết kiệm cũ, sẽ bị xóa vĩnh viễn. Tiền ban đầu, danh mục và cài đặt được giữ lại."
+        message="Mọi khoản thu chi, khoản nợ cần thu và quỹ tiết kiệm cũ sẽ bị xóa vĩnh viễn. Tiền ban đầu, danh mục và cài đặt được giữ lại."
         requireText="XOA"
         confirmText="Xóa dữ liệu"
         onConfirm={handleReset}
