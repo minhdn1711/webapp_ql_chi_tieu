@@ -36,7 +36,7 @@ app.get('/api/transactions/:id', (req, res) => {
   db.get('SELECT * FROM transactions WHERE id = ?', [id], (err, transaction) => {
     if (err || !transaction) return res.status(404).json({ error: 'Không tìm thấy giao dịch' });
 
-    db.all('SELECT person_name as name, amount FROM splits WHERE transaction_id = ?', [id], (err, splits) => {
+    db.all('SELECT id, person_name as name, amount FROM splits WHERE transaction_id = ?', [id], (err, splits) => {
       res.json({ ...transaction, splits: splits || [] });
     });
   });
@@ -283,34 +283,57 @@ app.patch('/api/splits/:id/pay', (req, res) => {
   });
 });
 
+const dbAll = (sql, params) => new Promise((resolve, reject) => {
+  db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows)));
+});
+const dbRun = (sql, params) => new Promise((resolve, reject) => {
+  db.run(sql, params, (err) => (err ? reject(err) : resolve()));
+});
+
 // Cập nhật giao dịch (có hỗ trợ cập nhật splits)
-app.put('/api/transactions/:id', (req, res) => {
+app.put('/api/transactions/:id', async (req, res) => {
   const { id } = req.params;
-  const { date, title, amount, type, categoryId, by, splits } = req.body;
+  const { date, title, amount, type, categoryId, by } = req.body;
+  const splits = Array.isArray(req.body.splits) ? req.body.splits : [];
 
-  db.serialize(() => {
-    // 1. Cập nhật thông tin chính
-    const sql = 'UPDATE transactions SET date = ?, title = ?, amount = ?, type = ?, categoryId = ?, "by" = ? WHERE id = ?';
-    db.run(sql, [date, title, amount, type, categoryId, by, id], function (err) {
-      if (err) return res.status(500).json({ error: err.message });
+  try {
+    // Ghép khoản chia gửi lên với khoản đã có để giữ nguyên số tiền đã trả.
+    // Ưu tiên theo id, sau đó theo tên (giao diện bản cũ không gửi id).
+    const unmatched = await dbAll('SELECT * FROM splits WHERE transaction_id = ? ORDER BY id', [id]);
+    const take = (test) => {
+      const index = unmatched.findIndex(test);
+      return index === -1 ? null : unmatched.splice(index, 1)[0];
+    };
+    const byId = splits.map(s => (s.id ? take(old => old.id === Number(s.id)) : null));
+    const pairs = splits.map((s, i) => ({ split: s, old: byId[i] || take(old => old.person_name === s.name) }));
 
-      // 2. Xóa các splits cũ
-      db.run('DELETE FROM splits WHERE transaction_id = ?', id, (err) => {
-        if (err) return res.status(500).json({ error: err.message });
+    const tooLow = pairs.find(({ split, old }) => old && old.paid_amount > split.amount);
+    if (tooLow) {
+      const paid = tooLow.old.paid_amount.toLocaleString('vi-VN');
+      return res.status(400).json({ error: `${tooLow.split.name} đã trả ${paid} đ, số tiền chia không được nhỏ hơn số này.` });
+    }
 
-        // 3. Thêm các splits mới nếu có
-        if (splits && Array.isArray(splits)) {
-          const splitStmt = db.prepare('INSERT INTO splits (transaction_id, person_name, amount) VALUES (?, ?, ?)');
-          splits.forEach(s => {
-            splitStmt.run(id, s.name, s.amount);
-          });
-          splitStmt.finalize();
-        }
-
-        res.json({ success: true });
-      });
-    });
-  });
+    await dbRun(
+      'UPDATE transactions SET date = ?, title = ?, amount = ?, type = ?, categoryId = ?, "by" = ? WHERE id = ?',
+      [date, title, amount, type, categoryId, by, id]
+    );
+    for (const { split, old } of pairs) {
+      if (old) {
+        const isPaid = old.paid_amount > 0 && old.paid_amount >= split.amount ? 1 : 0;
+        await dbRun('UPDATE splits SET person_name = ?, amount = ?, is_paid = ? WHERE id = ?', [split.name, split.amount, isPaid, old.id]);
+      } else {
+        await dbRun('INSERT INTO splits (transaction_id, person_name, amount) VALUES (?, ?, ?)', [id, split.name, split.amount]);
+      }
+    }
+    // Những khoản còn lại là người đã bị bỏ khỏi giao dịch
+    for (const old of unmatched) {
+      await dbRun('DELETE FROM splits WHERE id = ?', [old.id]);
+    }
+    res.json({ success: true });
+  } catch (err) {
+    console.error('Lỗi cập nhật giao dịch:', err.message);
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // Xóa giao dịch

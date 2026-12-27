@@ -65,6 +65,7 @@ const AddTransaction = ({ isEdit = false }) => {
           if (data.splits && data.splits.length > 0) {
             setIsSplit(true);
             setSplitPeople(data.splits.map(p => ({ 
+              id: p.id,
               name: p.name, 
               amount: formatInput(p.amount) 
             })));
@@ -161,6 +162,7 @@ const AddTransaction = ({ isEdit = false }) => {
       categoryId,
       by: paidBy,
       splits: isSplit ? splitPeople.map(p => ({ 
+        id: p.id,
         name: p.name, 
         amount: getRawAmount(p.amount) 
       })) : null
@@ -176,7 +178,9 @@ const AddTransaction = ({ isEdit = false }) => {
       }
 
       if (!res?.ok) {
-        setError('Chưa lưu được giao dịch. Kiểm tra kết nối rồi thử lại.');
+        // 400 kèm lý do cụ thể mà người dùng tự sửa được
+        const reason = res?.status === 400 ? (await res.json().catch(() => null))?.error : null;
+        setError(reason || 'Chưa lưu được giao dịch. Kiểm tra kết nối rồi thử lại.');
         setSaving(false);
         return;
       }
