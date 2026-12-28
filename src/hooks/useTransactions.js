@@ -10,7 +10,8 @@ export const useTransactions = () => {
       const res = await fetch('/api/transactions');
       if (res.ok) {
         const data = await res.json();
-        setTransactions(data);
+        // Giao dịch 0 đ chỉ để giữ khoản nợ cũ (xem server/scripts/giu-lai-no.js), không hiện trong danh sách
+        setTransactions(data.filter(t => t.amount !== 0));
       }
       setError(!res.ok);
     } catch (error) {
