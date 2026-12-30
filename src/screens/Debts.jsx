@@ -18,6 +18,7 @@ const Debts = () => {
   const [payAmount, setPayAmount] = useState('');
   const [payError, setPayError] = useState('');
   const [expandedPerson, setExpandedPerson] = useState(null);
+  const [depositingId, setDepositingId] = useState(null);
   const { addToast } = useToast();
 
   const fetchDebts = async () => {
@@ -54,7 +55,7 @@ const Debts = () => {
         body: JSON.stringify({ amount })
       });
       if (!res.ok) throw new Error(res.status);
-      addToast(`Đã nhận ${formatCurrency(amount)} đ từ ${selectedDebt.person_name}`);
+      addToast(`Đã nhận ${formatCurrency(amount)} đ từ ${selectedDebt.person_name}, chưa nạp vào quỹ`);
       setShowPayModal(false);
       setPayAmount('');
       fetchDebts();
@@ -62,6 +63,21 @@ const Debts = () => {
       console.error('Lỗi thanh toán:', err);
       setPayError('Chưa lưu được. Kiểm tra kết nối rồi thử lại.');
     }
+  };
+
+  const handleDeposit = async (debt) => {
+    setDepositingId(debt.id);
+    try {
+      const res = await fetch(`/api/splits/${debt.id}/deposit`, { method: 'POST' });
+      if (!res.ok) throw new Error(res.status);
+      const { amount } = await res.json();
+      addToast(`Đã nạp ${formatCurrency(amount)} đ vào quỹ`);
+    } catch (err) {
+      console.error('Lỗi nạp vào quỹ:', err);
+      addToast('Chưa nạp được. Kiểm tra kết nối rồi thử lại.', 'error');
+    }
+    await fetchDebts();
+    setDepositingId(null);
   };
 
   const openPayModal = (debt) => {
@@ -102,6 +118,7 @@ const Debts = () => {
   if (loading) return <div className="screen"><LoadingState blocks={[60, 52, 80, 80]} /></div>;
 
   const unpaid = debts.filter(d => d.is_paid === 0);
+  const pending = debts.filter(d => d.paid_amount > d.deposited_amount);
   const totalUnpaid = unpaid.reduce((sum, d) => sum + (d.amount - d.paid_amount), 0);
 
   const switchTab = (tab) => {
@@ -115,6 +132,26 @@ const Debts = () => {
         <p className="text-muted">Tổng còn phải thu</p>
         <p className="page-total money">{formatCurrency(totalUnpaid)} đ</p>
       </div>
+
+      {pending.length > 0 && (
+        <section className="card" aria-labelledby="pending-title">
+          <h2 id="pending-title">Đã nhận, chưa nạp vào quỹ</h2>
+          <p className="field-hint">Bấm nạp thì tiền mới được cộng vào số dư.</p>
+          <ul className="pending-list">
+            {pending.map(d => (
+              <li key={d.id}>
+                <span className="pending-text">
+                  <strong className="money">{formatCurrency(d.paid_amount - d.deposited_amount)} đ</strong>
+                  <small>{d.person_name} · {d.transaction_title}</small>
+                </span>
+                <button type="button" className="btn btn-primary" disabled={depositingId !== null} onClick={() => handleDeposit(d)} aria-label={`Nạp vào quỹ tiền của ${d.person_name}, ${d.transaction_title}`}>
+                  {depositingId === d.id ? 'Đang nạp...' : 'Nạp vào quỹ'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="segmented" role="group" aria-label="Trạng thái nợ">
         <button type="button" aria-pressed={activeTab === 'unpaid'} onClick={() => switchTab('unpaid')}>Đang nợ ({unpaid.length})</button>
@@ -169,9 +206,9 @@ const Debts = () => {
             <div className="field">
               <label className="field-label" htmlFor="pay-amount">Số tiền nhận được (đ)</label>
               <input id="pay-amount" type="text" inputMode="numeric" className="input" value={payAmount} onChange={e => setPayAmount(formatInput(e.target.value))} required autoFocus />
-              <p className="field-hint">Còn nợ {formatCurrency(selectedDebt.amount - selectedDebt.paid_amount)} đ. Số tiền nhận được sẽ tự ghi thành một khoản thu.</p>
+              <p className="field-hint">Còn nợ {formatCurrency(selectedDebt.amount - selectedDebt.paid_amount)} đ. Số dư chỉ tăng khi bạn bấm "Nạp vào quỹ" sau đó.</p>
             </div>
-            <button type="submit" className="btn btn-primary btn-lg btn-block">Lưu khoản thu</button>
+            <button type="submit" className="btn btn-primary btn-lg btn-block">Xác nhận đã nhận</button>
           </form>
         </Modal>
       )}

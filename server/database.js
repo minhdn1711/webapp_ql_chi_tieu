@@ -112,6 +112,7 @@ const db = new sqlite3.Database(dbPath, (err) => {
           amount INTEGER NOT NULL,
           paid_amount INTEGER DEFAULT 0,
           is_paid INTEGER DEFAULT 0,
+          deposited_amount INTEGER NOT NULL DEFAULT 0,
           FOREIGN KEY(transaction_id) REFERENCES transactions(id)
         )
       `, () => {
@@ -120,6 +121,11 @@ const db = new sqlite3.Database(dbPath, (err) => {
           if (err && !err.message.includes("duplicate column name")) {
             // ignore if column exists
           }
+          // Phần tiền đã trả mà đã cộng vào số dư. Trước khi có cột này, tiền trả được cộng ngay,
+          // nên khi thêm cột phải coi mọi khoản đã trả là đã nạp để không cộng hai lần.
+          db.run("ALTER TABLE splits ADD COLUMN deposited_amount INTEGER NOT NULL DEFAULT 0", (err) => {
+            if (!err) db.run("UPDATE splits SET deposited_amount = COALESCE(paid_amount, 0)");
+          });
         });
         db.run("ALTER TABLE splits ADD COLUMN is_paid INTEGER DEFAULT 0", (err) => {
           if (err && !err.message.includes("duplicate column name")) {

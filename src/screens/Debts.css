@@ -1,5 +1,13 @@
 .debts { display: flex; flex-direction: column; gap: 16px; }
 .debts .page-total { font-size: 28px; font-weight: 700; line-height: 1.3; }
+.pending-list { list-style: none; margin-top: 8px; }
+.pending-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; }
+.pending-list li:last-child { padding-bottom: 0; }
+.pending-list li + li { border-top: 1px solid var(--border-color); }
+.pending-text { min-width: 0; }
+.pending-text strong, .pending-text small { display: block; overflow-wrap: anywhere; }
+.pending-text small { font-size: 13px; color: var(--text-muted); }
+.pending-list .btn { flex-shrink: 0; }
 .debt-group { padding: 0; }
 .debt-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border: 0; border-radius: var(--radius-lg); background: none; text-align: left; }
 .debt-head > svg { flex-shrink: 0; color: var(--text-muted); }

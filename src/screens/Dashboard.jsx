@@ -55,6 +55,8 @@ const Dashboard = ({ onEditInitialBalance }) => {
 
   const totalDebt = sumBy(debts.filter(d => d.is_paid === 0), d => (d.amount || 0) - (d.paid_amount || 0));
 
+  const totalPending = sumBy(debts, d => (d.paid_amount || 0) - (d.deposited_amount || 0));
+
   const recent = [...transactions].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   const monthNumber = Number(month.slice(5));
 
@@ -90,11 +92,12 @@ const Dashboard = ({ onEditInitialBalance }) => {
           <Link to="/add?type=income" className="btn btn-secondary btn-lg"><Plus size={18} /> Ghi khoản thu</Link>
         </div>
 
-        {totalDebt > 0 && (
+        {(totalDebt > 0 || totalPending > 0) && (
           <Link to="/transactions/debts" className="card debt-link">
             <span>
               <span className="debt-link-label">Mọi người còn nợ bạn</span>
               <span className="debt-link-amount money">{formatCurrency(totalDebt)} đ</span>
+              {totalPending > 0 && <span className="debt-link-label">Đã nhận, chưa nạp vào quỹ: <span className="money">{formatCurrency(totalPending)} đ</span></span>}
             </span>
             <ChevronRight size={20} />
           </Link>

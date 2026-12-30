@@ -225,7 +225,7 @@ app.delete('/api/goals/:id/notes/:noteId', (req, res) => {
   });
 });
 
-// API: Trả nợ (Hỗ trợ trả một phần)
+// API: Trả nợ (Hỗ trợ trả một phần). Chỉ ghi nhận đã trả, số dư tăng khi nạp vào quỹ (/deposit)
 app.patch('/api/splits/:id/pay', (req, res) => {
   const { id } = req.params;
   const { amount } = req.body; // Số tiền khách trả lần này
@@ -249,36 +249,18 @@ app.patch('/api/splits/:id/pay', (req, res) => {
     const newPaidAmount = currentPaid + payAmt;
     const isPaid = newPaidAmount >= split.amount ? 1 : 0;
 
-    // 1. Cập nhật bảng splits
     db.run('UPDATE splits SET paid_amount = ?, is_paid = ? WHERE id = ?', [newPaidAmount, isPaid, id], function (err) {
       if (err) {
         console.error('Lỗi cập nhật splits:', err.message);
         return res.status(500).json({ error: 'Lỗi cập nhật khoản nợ' });
       }
 
-      // 2. Tự động tạo một Khoản thu (Income) trong bảng transactions
-      const incomeTitle = `Thu hồi nợ: ${split.person_name} - ${split.transaction_title}`;
-      // Dùng giờ địa phương thay vì UTC để tránh lệch ngày
-      const now = new Date();
-      const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-
-      db.run(
-        'INSERT INTO transactions (date, title, amount, type, categoryId, "by") VALUES (?, ?, ?, ?, ?, ?)',
-        [today, incomeTitle, payAmt, 'income', 'other', 'me'],
-        function (err) {
-          if (err) {
-            console.error('Lỗi tạo transaction thu hồi nợ:', err.message);
-            // Vẫn trả về thành công vì bước 1 đã xong
-          }
-
-          res.json({
-            success: true,
-            isPaid,
-            newPaidAmount,
-            message: 'Đã cập nhật thanh toán'
-          });
-        }
-      );
+      res.json({
+        success: true,
+        isPaid,
+        newPaidAmount,
+        message: 'Đã cập nhật thanh toán'
+      });
     });
   });
 });
@@ -287,7 +269,47 @@ const dbAll = (sql, params) => new Promise((resolve, reject) => {
   db.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows)));
 });
 const dbRun = (sql, params) => new Promise((resolve, reject) => {
-  db.run(sql, params, (err) => (err ? reject(err) : resolve()));
+  db.run(sql, params, function (err) {
+    if (err) reject(err);
+    else resolve(this);
+  });
+});
+
+// API: Nạp phần tiền đã nhận vào quỹ, tạo một khoản thu để cộng vào số dư
+app.post('/api/splits/:id/deposit', async (req, res) => {
+  const { id } = req.params;
+  try {
+    const [split] = await dbAll(
+      'SELECT s.*, t.title AS transaction_title FROM splits s JOIN transactions t ON s.transaction_id = t.id WHERE s.id = ?',
+      [id]
+    );
+    if (!split) return res.status(404).json({ error: 'Không tìm thấy khoản nợ' });
+
+    const amount = split.paid_amount - split.deposited_amount;
+    // Điều kiện deposited_amount cũ chặn việc nạp hai lần khi bấm liên tiếp
+    const claimed = amount > 0 && (await dbRun(
+      'UPDATE splits SET deposited_amount = ? WHERE id = ? AND deposited_amount = ?',
+      [split.paid_amount, id, split.deposited_amount]
+    )).changes === 1;
+    if (!claimed) return res.status(400).json({ error: 'Khoản này đã được nạp vào quỹ' });
+
+    // Dùng giờ địa phương thay vì UTC để tránh lệch ngày
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    try {
+      await dbRun(
+        'INSERT INTO transactions (date, title, amount, type, categoryId, "by") VALUES (?, ?, ?, ?, ?, ?)',
+        [today, `Thu hồi nợ: ${split.person_name} - ${split.transaction_title}`, amount, 'income', 'other', 'me']
+      );
+    } catch (err) {
+      await dbRun('UPDATE splits SET deposited_amount = deposited_amount - ? WHERE id = ?', [amount, id]);
+      throw err;
+    }
+    res.json({ success: true, amount });
+  } catch (err) {
+    console.error('Lỗi nạp tiền vào quỹ:', err.message);
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // Cập nhật giao dịch (có hỗ trợ cập nhật splits)
